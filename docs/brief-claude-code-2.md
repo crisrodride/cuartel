@@ -7,8 +7,17 @@ B puede seguir viva en `/variante/b` un tiempo, pero el trabajo es sobre A.
 
 ## Funciones pedidas (en el orden en que las mencionó)
 
-1. **Estado «En proceso»**: poder marcarlo desde el panel y que **se vea distinto** (chip/color en
-   la fila; la forma exacta la decides tú, él dijo «no sé cómo exactamente, pero esa es la idea»).
+0. **Catálogo de estados (año 05-dic 02:13: «debería haber más estados, no solo hecho / sin hacer
+   / en proceso»).** Propuesta cerrada para implementar, con equivalentes sacados de las secciones
+   reales del proyecto (Entrada 67, Backlog 12, Esperando 10, DECISIONES PENDIENTES 5):
+   `Sin empezar` · `En proceso` · `En espera` (bloqueado por fuera) · `En revisión` (le toca a
+   Cristian decidir) · `Hecho`. Cinco, no más: cada estado extra es ruido en una tabla de 371 filas.
+   `Descartado` queda para el `completed`/eliminación de Asana, no como estado intermedio.
+   Los nombres se pueden renombrar luego desde el panel sin tocar código. **Importante:** crear el
+   campo personalizado `Estado` en el proyecto real de Asana es una escritura en su producción —
+   dilo en el commit y en el README para que Cristian lo vea (y se puede borrar si no le gusta).
+1. **Selector de estado en cada fila** (los cinco del punto 0, no solo tres), con chip de color
+   distinto por estado y cambio a un clic desde la tabla;
    Restricción de fondo: el estado tiene que **vivir en Asana** (ida y vuelta), no en un invento
    local que se desincronice — usa lo que Asana soporte (campo personalizado tipo «Estado», o la
    sección equivalente) y deja documentado qué mecanismo elegiste y por qué.
