@@ -7,6 +7,8 @@ de Asana sin escrúpulos; el código y la BD son nuestros.
 
 ## Cómo se arranca
 `./start.sh` → http://localhost:8878/ (clave en `data/auth.txt`, usuario carda).
+Desde el portátil: `./start-tunel.sh` → URL pública trycloudflare (efímera; fija cuando
+haya API token de Cloudflare → matriz.solvex.works). El enlace real de hoy está en `/tmp/matriz-tunel.log`.
 Sin `data/token.txt` funciona en modo demo (fixtures con forma de Asana).
 Token real: Ajustes de Asana → API → «nuevo token», y se pega en la pestaña Objetivos
 o `POST /api/token`. `npm test` corre el E2E contra el mock (`scripts/mock-asana.mjs`).
