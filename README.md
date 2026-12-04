@@ -40,7 +40,9 @@ tras cada sync). Claves VAPID en `data/vapid.json` (600). Suscripciones en tabla
 con el panel añadido a pantalla de inicio (PWA).
 
 ## Qué falta
-Queda webhook de Asana en vez de sync periódico, decidir qué pasa con Notion y fija
-URL (API token de Cloudflare → matriz.solvex.works). Dos nubes a vigilar: URL del
-túnel efímera y token JWT de Asana que caduca en ~1 h (re-pegar cuando avise el panel).
-Esto lo despliega Claude Code cuando sea producto.
+**Los pendientes vivos están en el vault**: `/workspace/buzon/enviado/2026-12-04-2245-constructor-pendientes-matriz.md`
+(vista y funciones → Claude Code desde el vault; infraestructura → Constructor). Brief completo
+para Claude Code: `docs/brief-claude-code.md`. En corto: webhook de Asana en vez de sync periódico,
+decidir qué pasa con Notion y URL fija (API token de Cloudflare → matriz.solvex.works). Dos nubes
+a vigilar: URL del túnel efímera y token JWT de Asana que caduca en ~1 h (re-pegar cuando avise el
+panel). Esto lo despliega Claude Code cuando sea producto.
