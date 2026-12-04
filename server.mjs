@@ -220,8 +220,10 @@ const server = await import('node:http').then(({ createServer }) => createServer
       return quiereJson ? send(res, 401, { error: 'no autenticado' }) : send(res, 302, '', 'text/plain', { Location: '/login' });
     }
 
-    if (req.method === 'GET' && p === '/') {
-      return send(res, 200, fs.readFileSync(path.join(HERE, 'index.html')), 'text/html; charset=utf-8');
+    // la raíz sirve ya la variante A elegida por Cristian; la vista vieja queda en /antigua
+    if (req.method === 'GET' && (p === '/' || p === '/antigua')) {
+      const f = p === '/antigua' ? 'index.html' : path.join('variantes', 'a-tabla.html');
+      return send(res, 200, fs.readFileSync(path.join(HERE, f)), 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
     }
     if (req.method === 'GET' && /^\/(manifest\.webmanifest|sw\.js|icon-\d+\.png)$/.test(p)) {
       const tipo = p === '/sw.js' ? 'text/javascript; charset=utf-8'
