@@ -10,17 +10,19 @@ B puede seguir viva en `/variante/b` un tiempo, pero el trabajo es sobre A.
 0. **Catálogo de estados (año 05-dic 02:13: «debería haber más estados, no solo hecho / sin hacer
    / en proceso»).** Propuesta cerrada para implementar, con equivalentes sacados de las secciones
    reales del proyecto (Entrada 67, Backlog 12, Esperando 10, DECISIONES PENDIENTES 5):
-   `Sin empezar` · `En proceso` · `En espera` (bloqueado por fuera) · `En revisión` (le toca a
-   Cristian decidir) · `Hecho`. Cinco, no más: cada estado extra es ruido en una tabla de 371 filas.
-   `Descartado` queda para el `completed`/eliminación de Asana, no como estado intermedio.
+   **Cuatro estados visibles**: `Sin empezar` · `En proceso` · `En espera` (bloqueado por fuera) ·
+   `En revisión` (le toca a Cristian decidir). **«Hecho» NO es un estado del selector**: se marca con
+   el tick de siempre, que es el `completed` de Asana, y la tarea **desaparece de la lista** (a la
+   vista/archivo de hechas, no se oculta a ciegas: tiene que poder recuperarse con un clic).
+   Cuatro, no más: en una tabla de 371 filas cada estado extra es ruido.
    Los nombres se pueden renombrar luego desde el panel sin tocar código. **Importante:** crear el
    campo personalizado `Estado` en el proyecto real de Asana es una escritura en su producción —
    dilo en el commit y en el README para que Cristian lo vea (y se puede borrar si no le gusta).
-1. **Selector de estado en cada fila** (los cinco del punto 0, no solo tres), con chip de color
-   distinto por estado y cambio a un clic desde la tabla;
-   Restricción de fondo: el estado tiene que **vivir en Asana** (ida y vuelta), no en un invento
-   local que se desincronice — usa lo que Asana soporte (campo personalizado tipo «Estado», o la
-   sección equivalente) y deja documentado qué mecanismo elegiste y por qué.
+1. **Selector de estado en cada fila** (los cuatro del punto 0), con chip de color distinto por
+   estado y cambio a un clic desde la tabla. Restricción de fondo: el estado tiene que **vivir en
+   Asana** (ida y vuelta), no en un invento local que se desincronice — usa lo que Asana soporte
+   (campo personalizado tipo «Estado», o la sección equivalente) y deja documentado qué mecanismo
+   elegiste y por qué. El tick de «Hecho» sigue siendo `completed`, no un valor del selector.
 2. **Subtareas dentro de una tarea**: poder verlas (y idealmente marcarlas) sin salir del panel.
    Asana tiene subtasks nativas (`/tasks/{gid}/subtasks`); con contador `x/y` en la fila y
    desplegable o ficha basta.
