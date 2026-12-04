@@ -1,0 +1,65 @@
+// variantes/comun.js — lo que comparten las dos variantes de vista (A tabla, B tablero).
+// Solo consume el contrato actual: GET /api/board, POST /api/tarea/:gid/completar|decidir, POST /api/sync.
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hoyISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
+const masDias = (iso, n) => { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+
+function fechaChip(t) {
+  if (!t.due) return '<span class="fch vacia">—</span>';
+  const h = hoyISO();
+  const txt = t.due === h ? 'Hoy' : t.due === masDias(h, 1) ? 'Mañana'
+    : new Date(t.due + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+  const cls = t.due < h ? 'venc' : t.due === h ? 'hoy' : '';
+  return `<span class="fch ${cls}">${txt}</span>`;
+}
+// grupo de fecha tipo «Mis tareas» de Asana, calculado en el navegador con lo que ya trae el board
+function grupoFecha(t) {
+  const h = hoyISO();
+  if (!t.due) return '4|Sin fecha';
+  if (t.due < h) return '0|Atrasadas';
+  if (t.due === h) return '1|Hoy';
+  if (t.due <= masDias(h, 7)) return '2|Próximos 7 días';
+  return '3|Más adelante';
+}
+// color estable por proyecto (8 tonos que se leen en claro y oscuro)
+const TONOS = [210, 340, 150, 30, 270, 190, 0, 95];
+function tono(nombre) { let h = 0; for (const c of String(nombre)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return TONOS[h % TONOS.length]; }
+const chipProy = (p) => `<span class="cp" style="--h:${tono(p)}"><i></i>${esc(p)}</span>`;
+const iniciales = (n) => !n ? '' : n.includes('@') ? n[0].toUpperCase() : n.split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase();
+const avatar = (n) => n ? `<span class="av" title="${esc(n)}" style="--h:${tono(n)}">${esc(iniciales(n))}</span>` : '<span class="av vacio" title="Sin asignar"></span>';
+const enlaceAsana = (t) => `https://app.asana.com/0/${t.proyecto_gid}/${t.gid}`;
+
+async function api(path, opts) {
+  const r = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts));
+  if (r.status === 401) { location = '/login'; throw new Error('401'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+function toast(m) {
+  let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.append(t); }
+  t.textContent = m; t.classList.add('ver'); clearTimeout(toast._h); toast._h = setTimeout(() => t.classList.remove('ver'), 2400);
+}
+// tema: claro/oscuro del sistema, con interruptor que se recuerda
+function aplicarTema() { const t = localStorage.getItem('matriz-tema'); document.documentElement.dataset.tema = t || ''; }
+function cambiarTema() {
+  const oscuroAhora = document.documentElement.dataset.tema === 'oscuro' || (!document.documentElement.dataset.tema && matchMedia('(prefers-color-scheme: dark)').matches);
+  localStorage.setItem('matriz-tema', oscuroAhora ? 'claro' : 'oscuro'); aplicarTema();
+}
+aplicarTema();
+
+async function completarTarea(gid) {
+  await api(`/api/tarea/${gid}/completar`, { method: 'POST', body: JSON.stringify({ completed: true }) });
+  toast('Hecha ✓');
+}
+async function decidirTarea(gid, decision, nota = '') {
+  await api(`/api/tarea/${gid}/decidir`, { method: 'POST', body: JSON.stringify({ decision, nota }) });
+  toast({ aprobado: 'Aprobado — el agente se pone', rechazado: 'Rechazado', cambios: 'Cambios pedidos' }[decision]);
+}
+async function sincronizarAhora() {
+  toast('Sincronizando…');
+  const r = await api('/api/sync', { method: 'POST' });
+  toast(`${r.total} tareas al día`);
+}
+const haceCuanto = (iso) => { if (!iso) return 'sin sincronizar'; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? 'al día' : m < 60 ? `hace ${m} min` : `hace ${Math.round(m / 60)} h`; };

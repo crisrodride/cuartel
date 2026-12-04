@@ -59,8 +59,8 @@ const getMeta = (k) => db.prepare('SELECT valor FROM meta WHERE clave=?').get(k)
 
 if (!db.prepare('SELECT COUNT(*) c FROM objetivos').get().c) {
   const ins = db.prepare('INSERT INTO objetivos (nombre, meta, actual, unidad, principal) VALUES (?,?,?,?,?)');
-  ins.run('Facturación 2026', 1000000, 512400, '€', 1);
-  for (const [n, m, a] of [['Rentals', 450000, 260000], ['Inverpro', 250000, 95400], ['PizzeríaOS', 120000, 68000], ['Halo', 80000, 34000], ['Otros', 100000, 55000]])
+  ins.run('Facturación 2026', 1000000, 0, '€', 1); // cifra real la pone Cristian; nunca semilla inventada
+  for (const [n, m, a] of [['Rentals', 0, 0], ['Inverpro', 0, 0], ['PizzeríaOS', 0, 0], ['Halo', 0, 0], ['Otros', 0, 0]])
     ins.run(n, m, a, '€', 0);
 }
 
@@ -227,6 +227,12 @@ const server = await import('node:http').then(({ createServer }) => createServer
       const tipo = p === '/sw.js' ? 'text/javascript; charset=utf-8'
         : p.endsWith('.png') ? 'image/png' : 'application/manifest+json; charset=utf-8';
       try { return send(res, 200, fs.readFileSync(path.join(HERE, p)), tipo); } catch { return send(res, 404, { error: 'no existe ' + p }); }
+    }
+    // variantes de vista (A tabla, B tablero) para elegir antes de rehacer index.html; mismo /api/board
+    if (req.method === 'GET' && /^\/variante\/(a|b|comun\.css|comun\.js)$/.test(p)) {
+      const f = { a: 'a-tabla.html', b: 'b-tablero.html' }[p.slice(10)] || p.slice(10);
+      const tipo = f.endsWith('.css') ? 'text/css; charset=utf-8' : f.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8';
+      return send(res, 200, fs.readFileSync(path.join(HERE, 'variantes', f)), tipo, { 'Cache-Control': 'no-cache' });
     }
     if (req.method === 'GET' && p === '/api/estado') {
       return send(res, 200, { ok: true, modo: fuente.modo, usuario, synced_at: getMeta('synced_at'), last_sync_error: getMeta('last_sync_error') || null, tareas: db.prepare('SELECT COUNT(*) c FROM tareas').get().c, token_configurado: !!leerToken() });

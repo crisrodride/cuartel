@@ -39,10 +39,23 @@ tras cada sync). Claves VAPID en `data/vapid.json` (600). Suscripciones en tabla
 `suscripciones`; 404/410 limpian la suscripción muerta. En iOS el push solo funciona
 con el panel añadido a pantalla de inicio (PWA).
 
+## Ronda Claude Code desde el vault (04-dic, 00:40)
+- **Variantes de vista para elegir**: `/variante/a` (tabla tipo Asana) y `/variante/b` (tablero + ficha lateral).
+  Mismo `/api/board`, sin tocar el contrato; capturas en `docs/capturas/`. `index.html` no cambia hasta que Cristian elija.
+- **El token NO caduca a la hora**: `data/token.txt` es un token de acceso personal de Asana (empieza por `2/`),
+  que no caduca. Comprobado: pegado a las 21:15 y sincronizando bien a las 00:24. La «nube» del JWT de 1 h era falsa.
+- **Objetivos**: la semilla traía cifras inventadas (512.400 € de 1 M, Rentals 260.000…) y se pintaban como reales.
+  Puestas a 0 en la BD (copia en `data/matriz-antes-objetivos-2026-12-04.db`) y semilla a 0. La cifra real la pone Cristian.
+- **Sync cada 3 min** (`minutosSync: 3`) en lugar de webhook: ~45 llamadas por sync, ~15/min, lejos del límite de 150/min.
+  El webhook exigiría abrir un agujero en Cloudflare Access para que Asana entre; no compensa para un panel de una persona.
+- **Dominio fijo**: `matriz.solvex.works` ya enruta por el túnel con nombre del DGX (`~/.cloudflared/config.yml`, el mismo de
+  `dgx.solvex.works`) hacia `172.17.0.3:8878`, con Cloudflare Access obligatorio. Da 403 hasta que Cristian añada el
+  hostname a la aplicación de Access «dgx». Cuando funcione, apagar el túnel trycloudflare de :8878 (público, solo con clave).
+- `data/vapid.json` (clave privada de los avisos) está en git desde dd72c91: sin remoto, no ha salido de aquí; sacado del índice.
+
 ## Qué falta
 **Los pendientes vivos están en el vault**: `/workspace/buzon/enviado/2026-12-04-2245-constructor-pendientes-matriz.md`
 (vista y funciones → Claude Code desde el vault; infraestructura → Constructor). Brief completo
 para Claude Code: `docs/brief-claude-code.md`. En corto: webhook de Asana en vez de sync periódico,
 decidir qué pasa con Notion y URL fija (API token de Cloudflare → matriz.solvex.works). Dos nubes
-a vigilar: URL del túnel efímera y token JWT de Asana que caduca en ~1 h (re-pegar cuando avise el
-panel). Esto lo despliega Claude Code cuando sea producto.
+a vigilar: URL del túnel efímera (el token de Asana NO caduca: era un PAT). Esto lo despliega Claude Code cuando sea producto.

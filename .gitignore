@@ -3,3 +3,5 @@ data/*.db*
 data/server.pid
 data/token.txt
 data/auth.txt
+data/vapid.json
+data/matriz-antes-*.db

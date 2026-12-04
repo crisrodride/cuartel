@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matriz · Variante A (tabla)</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/variante/comun.css">
+<style>
+  main { max-width: 1180px; margin: 0 auto; padding: 14px 20px 60px; }
+  .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .barra input[type=search] { flex: 1; min-width: 180px; height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 12px; }
+  .barra select { height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 8px; }
+  .tog { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mut); cursor: pointer; user-select: none; }
+  .tabla { background: var(--sup); border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; }
+  .fila, .cab { display: grid; grid-template-columns: 40px minmax(0, 1fr) 96px 200px 170px 44px; align-items: center; }
+  .cab { background: var(--sup); font-size: 12px; color: var(--mut); border-bottom: 1px solid var(--borde); }
+  .cab > div { padding: 8px 10px; border-left: 1px solid var(--borde); }
+  .cab > div:first-child, .cab > div:nth-child(2) { border-left: 0; }
+  .fila { min-height: 40px; border-bottom: 1px solid var(--borde); }
+  .fila:hover { background: var(--sup2); }
+  .fila > div { padding: 6px 10px; min-width: 0; border-left: 1px solid var(--borde); align-self: stretch; display: flex; align-items: center; }
+  .fila > div:first-child { justify-content: center; border-left: 0; }
+  .fila > .tit { border-left: 0; padding-left: 0; }
+  .tit span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tit a.ir { margin-left: 8px; font-size: 12px; text-decoration: none; opacity: 0; flex: none; }
+  .fila:hover .tit a.ir { opacity: .8; }
+  .sec { font-size: 12.5px; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block !important; line-height: 28px; }
+  .grupo { display: flex; align-items: center; gap: 8px; padding: 14px 12px 8px; font-weight: 650; cursor: pointer; user-select: none; border-bottom: 1px solid var(--borde); background: var(--sup); }
+  .grupo .flecha { width: 14px; color: var(--mut); transition: transform .15s; }
+  .grupo.cerrado .flecha { transform: rotate(-90deg); }
+  .grupo .cnt { font-weight: 500; color: var(--mut); font-size: 12.5px; }
+  .grupo.venc { color: var(--venc); }
+  .dec { display: flex; gap: 6px; justify-content: flex-end; }
+  .fila.decide { grid-template-columns: 40px minmax(0, 1fr) 96px 200px 290px; }
+  .cab.decide { grid-template-columns: 40px minmax(0, 1fr) 96px 200px 290px; }
+  .fila.proy { grid-template-columns: 40px minmax(0,1fr) 110px 110px 80px; cursor: pointer; }
+  .cab.proy { grid-template-columns: 40px minmax(0,1fr) 110px 110px 80px; }
+  .sem { width: 10px; height: 10px; border-radius: 99px; }
+  .sem.verde { background: var(--ok); } .sem.amarillo { background: #e2a200; } .sem.rojo { background: var(--venc); }
+  .num { justify-content: flex-end; font-variant-numeric: tabular-nums; }
+  @media (max-width: 1000px) and (min-width: 721px) {
+    .fila, .cab { grid-template-columns: 40px minmax(0, 1fr) 84px 180px 40px; }
+    .fila > .d-sec, .cab > div:nth-child(5) { display: none !important; }
+  }
+  @media (max-width: 720px) {
+    main { padding: 10px 0 60px; }
+    .barra { padding: 0 12px; }
+    .tabla { border-radius: 0; border-left: 0; border-right: 0; }
+    .cab { display: none; }
+    .fila, .fila.decide { grid-template-columns: 40px minmax(0,1fr) auto; grid-template-areas: "c t a" "c m m"; padding: 6px 12px 8px 0; }
+    .fila > div { border-left: 0; padding: 2px 0; }
+    .fila > div:nth-child(1) { grid-area: c; align-self: start; padding-top: 6px; }
+    .fila > div:nth-child(2) { grid-area: t; }
+    .fila > div:nth-child(2) span.t { white-space: normal; }
+    .fila > .meta-m { grid-area: m; display: flex !important; gap: 12px; flex-wrap: wrap; }
+    .fila > .d-fecha, .fila > .d-proy, .fila > .d-sec { display: none !important; }
+    .fila > .d-av { grid-area: a; align-self: start; }
+    .fila.decide > .dec { grid-area: m; justify-content: flex-start; flex-wrap: wrap; }
+    .fila.proy { grid-template-columns: 40px minmax(0,1fr) auto auto; grid-template-areas: none; }
+    .tit a.ir { opacity: .7; }
+  }
+  @media (min-width: 721px) { .meta-m { display: none !important; } }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="top-1">
+    <h1>Matriz</h1><span class="esp"></span>
+    <span class="estado" id="estado"></span>
+    <button class="ic" onclick="sincronizarAhora().then(cargar).catch(e=>toast('Sync falló: '+e.message))" title="Sincronizar con Asana">⟳</button>
+    <button class="ic" onclick="cambiarTema()" title="Claro / oscuro">◐</button>
+    <a class="ic" href="/variante/b" title="Ver variante B" style="text-decoration:none;color:inherit">B</a>
+    <a class="ic" href="/" title="Panel actual" style="text-decoration:none;color:inherit">✕</a>
+  </div>
+  <div class="pest" id="pest"></div>
+</div>
+<div class="aviso-var">Variante A · tabla tipo Asana. Mismos datos y botones que el panel; los clics escriben en Asana de verdad.</div>
+<main>
+  <div class="barra" id="barra"></div>
+  <div class="tabla" id="tabla"></div>
+</main>
+<script src="/variante/comun.js"></script>
+<script>
+let B = null;
+const ST = Object.assign({ vista: 'mis', q: '', agrupar: 'fecha', soloMias: true, cerrados: {} }, JSON.parse(localStorage.getItem('matriz-a') || '{}'));
+const guardar = () => localStorage.setItem('matriz-a', JSON.stringify(ST));
+
+async function cargar() { B = await api('/api/board'); pintar(); }
+
+function pestanas() {
+  const mias = B.tareas.filter((t) => t.asignado === B.usuario);
+  const atras = mias.filter((t) => t.vencida).length;
+  const P = [
+    ['mis', 'Mis tareas', mias.length, atras ? 'alerta' : ''],
+    ['matriz', 'Matriz', B.matriz.reduce((s, c) => s + c.tareas.length, 0), ''],
+    ['decide', 'Decide', B.bloqueados.length, B.bloqueados.length ? 'alerta' : ''],
+    ['todas', 'Todas', B.tareas.length, ''],
+    ['proyectos', 'Proyectos', B.proyectos.length, ''],
+  ];
+  $('#pest').innerHTML = P.map(([k, n, c, cls]) => `<button class="${ST.vista === k ? 'on' : ''}" onclick="ST.vista='${k}';guardar();pintar()">${n}<span class="n ${cls}">${c}</span></button>`).join('');
+}
+
+function barra() {
+  if (ST.vista === 'decide' || ST.vista === 'proyectos') { $('#barra').innerHTML = ''; return; }
+  const opts = ST.vista === 'matriz' ? [['cuadrante', 'Cuadrante']] : [['fecha', 'Fecha'], ['proyecto', 'Proyecto'], ['seccion', 'Sección'], ['nada', 'Sin agrupar']];
+  if (!opts.some(([k]) => k === ST.agrupar)) ST.agrupar = opts[0][0];
+  $('#barra').innerHTML = `
+    <input type="search" placeholder="Buscar tareas…" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
+    <select onchange="ST.agrupar=this.value;guardar();pintarTabla()" title="Agrupar por">${opts.map(([k, n]) => `<option value="${k}" ${ST.agrupar === k ? 'selected' : ''}>Agrupar: ${n}</option>`).join('')}</select>
+    ${ST.vista === 'todas' ? `<label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>` : ''}`;
+}
+
+function fila(t) {
+  const foco = B.top3.includes(t.gid) ? '<span class="foco">FOCO</span>' : '';
+  return `<div class="fila">
+    <div><button class="chk" title="Marcar como hecha" onclick="hecha('${t.gid}', this)"></button></div>
+    <div class="tit">${foco}<span class="t" title="${esc(t.nombre)}">${esc(t.nombre)}</span><a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a></div>
+    <div class="d-fecha">${fechaChip(t)}</div>
+    <div class="d-proy">${chipProy(t.proyecto)}</div>
+    <div class="d-sec sec" title="${esc(t.seccion)}">${esc(t.seccion || '—')}</div>
+    <div class="d-av">${avatar(t.asignado)}</div>
+    <div class="meta-m">${fechaChip(t)} ${chipProy(t.proyecto)}</div>
+  </div>`;
+}
+const CAB = `<div class="cab"><div></div><div>Nombre de la tarea</div><div>Fecha</div><div>Proyecto</div><div>Sección</div><div></div></div>`;
+
+function grupos(lista) {
+  const by = ST.agrupar;
+  if (by === 'nada') return [['', lista]];
+  const m = new Map();
+  for (const t of lista) {
+    const k = by === 'fecha' ? grupoFecha(t) : by === 'proyecto' ? t.proyecto : (t.seccion || 'Sin sección');
+    if (!m.has(k)) m.set(k, []); m.get(k).push(t);
+  }
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es'));
+}
+function bloqueGrupo(clave, titulo, ts, extraCls = '') {
+  const cerrado = ST.cerrados[ST.vista + clave];
+  return `<div class="grupo ${cerrado ? 'cerrado' : ''} ${extraCls}" onclick="ST.cerrados['${ST.vista}'+'${esc(clave).replace(/'/g, "\\'")}']=!${!!cerrado};guardar();pintarTabla()">
+      <span class="flecha">▾</span>${esc(titulo)} <span class="cnt">${ts.length}</span></div>
+    ${cerrado ? '' : ts.length ? ts.map(fila).join('') : '<div class="vacio-txt" style="padding-left:52px">Vacío</div>'}`;
+}
+
+function pintarTabla() {
+  const q = ST.q.trim().toLowerCase();
+  const filtra = (ts) => ts.filter((t) => !q || t.nombre.toLowerCase().includes(q) || (t.proyecto || '').toLowerCase().includes(q));
+  let html = '';
+  if (ST.vista === 'matriz') {
+    html = CAB + B.matriz.map((c, i) => bloqueGrupo('q' + i, c.seccion, filtra(c.tareas), i === 0 ? 'venc' : '')).join('');
+  } else if (ST.vista === 'decide') {
+    html = `<div class="cab decide"><div></div><div>Bloqueado por Cristian</div><div>Fecha</div><div>Proyecto</div><div style="text-align:right">Decisión</div></div>`
+      + (B.bloqueados.length ? B.bloqueados.map((t) => `<div class="fila decide">
+        <div><span class="av vacio"></span></div>
+        <div class="tit"><span class="t" title="${esc(t.nombre)}">${esc(t.nombre)}</span><a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener">↗</a></div>
+        <div class="d-fecha">${fechaChip(t)}</div><div class="d-proy">${chipProy(t.proyecto)}</div>
+        <div class="dec"><button class="bt pri" onclick="decide('${t.gid}','aprobado')">Aprobar</button><button class="bt" onclick="decide('${t.gid}','cambios')">Cambios</button><button class="bt" onclick="decide('${t.gid}','rechazado')">Rechazar</button></div>
+      </div>`).join('') : '<div class="vacio-txt" style="padding:20px">Nada esperando tu decisión.</div>');
+  } else if (ST.vista === 'proyectos') {
+    html = `<div class="cab proy"><div></div><div>Proyecto</div><div style="text-align:right">Abiertas</div><div style="text-align:right">Vencidas</div><div></div></div>`
+      + B.proyectos.map((p) => `<div class="fila proy" onclick="ST.vista='todas';ST.soloMias=false;ST.q='${esc(p.nombre).replace(/'/g, "\\'")}';ST.agrupar='seccion';guardar();pintar()">
+        <div><span class="sem ${p.color}"></span></div><div>${chipProy(p.nombre)}</div>
+        <div class="num">${p.abiertas}</div><div class="num" style="${p.vencidas ? 'color:var(--venc);font-weight:600' : ''}">${p.vencidas || '—'}</div><div class="num sec">ver →</div></div>`).join('');
+  } else {
+    let lista = ST.vista === 'mis' || ST.soloMias ? B.tareas.filter((t) => t.asignado === B.usuario) : B.tareas;
+    lista = filtra(lista);
+    html = CAB + (lista.length ? grupos(lista).map(([k, ts]) => k === '' ? ts.map(fila).join('') : bloqueGrupo(k, k.replace(/^\d\|/, ''), ts, k.startsWith('0|') ? 'venc' : '')).join('') : '<div class="vacio-txt" style="padding:20px">Nada por aquí.</div>');
+  }
+  $('#tabla').innerHTML = html;
+}
+function pintar() {
+  $('#estado').textContent = (B.modo === 'demo' ? 'DEMO · ' : '') + 'Asana ' + haceCuanto(B.synced_at);
+  pestanas(); barra(); pintarTabla();
+}
+async function hecha(gid, el) {
+  el.classList.add('hecha');
+  try { await completarTarea(gid); setTimeout(cargar, 350); } catch (e) { el.classList.remove('hecha'); toast('Error: ' + e.message); }
+}
+async function decide(gid, d) {
+  let nota = ''; if (d === 'cambios') { nota = prompt('¿Qué cambios?') || ''; if (!nota) return; }
+  try { await decidirTarea(gid, d, nota); cargar(); } catch (e) { toast('Error: ' + e.message); }
+}
+cargar().catch((e) => toast('No carga: ' + e.message));
+setInterval(() => { if (document.visibilityState === 'visible') cargar().catch(() => {}); }, 60000);
+</script>
+</body>
+</html>

@@ -89,6 +89,13 @@ try {
   const s2 = await post('http://localhost:8881/api/sync');
   check('sync borra tareas desaparecidas', s2.borradas >= 1, JSON.stringify(s2));
 
+  // variantes de vista: se sirven y llaman al mismo /api/board
+  const va = await fetch('http://localhost:8881/variante/a');
+  const vaTxt = await va.text();
+  check('variante A se sirve', va.status === 200 && vaTxt.includes('/api/board') && vaTxt.includes('/variante/comun.js'), String(va.status));
+  const vc = await fetch('http://localhost:8881/variante/comun.js');
+  check('variante B y comun.js se sirven', (await fetch('http://localhost:8881/variante/b')).status === 200 && vc.status === 200 && (await vc.text()).includes('/api/tarea/'), String(vc.status));
+
   // P2-5: auth con clave que lleva ':' en el password
   fs.writeFileSync(path.join(SDATA, 'auth.txt'), 'carda:to:ken\n');
   arrancar('node', ['server.mjs'], { PORT: '8882', MATRIZ_DB: '/tmp/matriz-smoke-auth.db', MATRIZ_DATA: SDATA, ASANA_TOKEN: 'smoke', ASANA_API: 'http://localhost:8999/1.0' });

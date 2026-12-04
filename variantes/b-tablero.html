@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matriz · Variante B (tablero + ficha)</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/variante/comun.css">
+<style>
+  body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+  .cuerpo { flex: 1; display: flex; min-height: 0; }
+  .tablero { flex: 1; display: flex; gap: 14px; padding: 16px 20px; overflow-x: auto; min-width: 0; align-items: flex-start; }
+  .col { flex: 0 0 290px; max-height: 100%; display: flex; flex-direction: column; background: var(--sup2); border-radius: 12px; }
+  .col.ancha { flex-basis: 360px; }
+  .col h3 { margin: 0; padding: 12px 14px 8px; font-size: 13.5px; font-weight: 650; display: flex; gap: 8px; align-items: center; }
+  .col h3 .cnt { color: var(--mut); font-weight: 500; }
+  .col h3.rojo { color: var(--venc); }
+  .lista { overflow-y: auto; padding: 2px 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .tarj { background: var(--sup); border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; cursor: pointer; box-shadow: 0 1px 0 rgba(0,0,0,.02); transition: border-color .12s, box-shadow .12s; }
+  .tarj:hover { border-color: var(--mut); box-shadow: var(--sombra); }
+  .tarj.sel { border-color: var(--acento); box-shadow: 0 0 0 2px color-mix(in srgb, var(--acento) 30%, transparent); }
+  .tarj .l1 { display: flex; gap: 8px; align-items: flex-start; }
+  .tarj .l1 .chk { margin-top: 2px; }
+  .tarj .nom { font-weight: 550; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .tarj .l2 { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding-left: 26px; }
+  .tarj .l2 .cp { flex: 1; min-width: 0; color: var(--mut); }
+  .vacia-col { color: var(--mut); font-size: 12.5px; padding: 8px 4px; }
+
+  /* ficha lateral */
+  .ficha { width: 0; overflow: hidden; background: var(--sup); border-left: 1px solid var(--borde); transition: width .18s ease; display: flex; flex-direction: column; }
+  .ficha.abierta { width: min(440px, 42vw); }
+  .ficha .fc { padding: 14px 20px; border-bottom: 1px solid var(--borde); display: flex; gap: 8px; align-items: center; }
+  .ficha .fc .esp { flex: 1; }
+  .ficha .fb { padding: 18px 20px 30px; overflow-y: auto; min-width: 320px; }
+  .ficha h2 { font-size: 20px; line-height: 1.3; margin: 0 0 18px; font-weight: 650; letter-spacing: -.01em; }
+  .campos { display: grid; grid-template-columns: 110px 1fr; gap: 12px 10px; font-size: 13px; align-items: center; }
+  .campos dt { color: var(--mut); }
+  .campos dd { margin: 0; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .bloque { margin-top: 22px; }
+  .bloque h4 { margin: 0 0 8px; font-size: 12px; color: var(--mut); text-transform: uppercase; letter-spacing: .05em; }
+  .hueco { border: 1px dashed var(--borde); border-radius: 8px; padding: 10px 12px; color: var(--mut); font-size: 12.5px; }
+  .decision textarea { width: 100%; min-height: 70px; border: 1px solid var(--borde); background: var(--bg); border-radius: 8px; padding: 8px 10px; resize: vertical; margin-bottom: 8px; }
+  .decision .bts { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  @media (max-width: 720px) {
+    .tablero { padding: 12px; gap: 10px; scroll-snap-type: x mandatory; }
+    .col, .col.ancha { flex-basis: 86vw; scroll-snap-align: start; }
+    .ficha, .ficha.abierta { position: fixed; inset: 0; z-index: 50; width: 100%; border: 0; transform: translateY(100%); transition: transform .2s ease; }
+    .ficha.abierta { transform: none; }
+    .ficha .fb { min-width: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="top-1">
+    <h1>Matriz</h1><span class="esp"></span>
+    <span class="estado" id="estado"></span>
+    <button class="ic" onclick="sincronizarAhora().then(cargar).catch(e=>toast('Sync falló: '+e.message))" title="Sincronizar con Asana">⟳</button>
+    <button class="ic" onclick="cambiarTema()" title="Claro / oscuro">◐</button>
+    <a class="ic" href="/variante/a" title="Ver variante A" style="text-decoration:none;color:inherit">A</a>
+    <a class="ic" href="/" title="Panel actual" style="text-decoration:none;color:inherit">✕</a>
+  </div>
+  <div class="pest" id="pest"></div>
+</div>
+<div class="aviso-var">Variante B · tablero con ficha lateral. Pincha una tarjeta para abrirla sin salir. Los botones escriben en Asana de verdad.</div>
+<div class="cuerpo">
+  <div class="tablero" id="tablero"></div>
+  <aside class="ficha" id="ficha"></aside>
+</div>
+<script src="/variante/comun.js"></script>
+<script>
+let B = null, sel = null;
+const ST = Object.assign({ vista: 'matriz' }, JSON.parse(localStorage.getItem('matriz-b') || '{}'));
+const guardar = () => localStorage.setItem('matriz-b', JSON.stringify(ST));
+async function cargar() { B = await api('/api/board'); pintar(); }
+const porGid = (g) => B.tareas.find((t) => t.gid === g) || B.bloqueados.find((t) => t.gid === g);
+
+function pestanas() {
+  const mias = B.tareas.filter((t) => t.asignado === B.usuario);
+  const P = [
+    ['matriz', 'Matriz', B.matriz.reduce((s, c) => s + c.tareas.length, 0), ''],
+    ['mis', 'Mis tareas', mias.length, mias.some((t) => t.vencida) ? 'alerta' : ''],
+    ['decide', 'Decide', B.bloqueados.length, B.bloqueados.length ? 'alerta' : ''],
+    ['proyectos', 'Por proyecto', B.proyectos.length, ''],
+  ];
+  $('#pest').innerHTML = P.map(([k, n, c, cls]) => `<button class="${ST.vista === k ? 'on' : ''}" onclick="ST.vista='${k}';guardar();pintar()">${n}<span class="n ${cls}">${c}</span></button>`).join('');
+}
+function tarjeta(t) {
+  const foco = B.top3.includes(t.gid) ? '<span class="foco">FOCO</span>' : '';
+  return `<div class="tarj ${sel === t.gid ? 'sel' : ''}" onclick="abrir('${t.gid}')">
+    <div class="l1"><button class="chk" title="Marcar como hecha" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button><div class="nom">${foco}${esc(t.nombre)}</div></div>
+    <div class="l2">${ST.vista === 'matriz' ? '<span class="cp"></span>' : chipProy(t.proyecto)}${fechaChip(t)}${avatar(t.asignado)}</div>
+  </div>`;
+}
+function columna(titulo, ts, cls = '') {
+  return `<section class="col ${cls.includes('ancha') ? 'ancha' : ''}"><h3 class="${cls.includes('rojo') ? 'rojo' : ''}">${esc(titulo)} <span class="cnt">${ts.length}</span></h3>
+    <div class="lista">${ts.length ? ts.map(tarjeta).join('') : '<div class="vacia-col">Vacío</div>'}</div></section>`;
+}
+function pintarTablero() {
+  let cols = [];
+  if (ST.vista === 'matriz') cols = B.matriz.map((c, i) => columna(c.seccion, c.tareas, i === 0 ? 'rojo' : ''));
+  else if (ST.vista === 'decide') cols = [columna('Bloqueado por Cristian', B.bloqueados, 'ancha rojo')];
+  else if (ST.vista === 'mis') {
+    const m = new Map([['0|Atrasadas', []], ['1|Hoy', []], ['2|Próximos 7 días', []], ['3|Más adelante', []], ['4|Sin fecha', []]]);
+    for (const t of B.tareas.filter((t) => t.asignado === B.usuario)) m.get(grupoFecha(t)).push(t);
+    cols = [...m].map(([k, ts]) => columna(k.slice(2), ts, k.startsWith('0') ? 'rojo' : ''));
+  } else {
+    cols = B.proyectos.map((p) => columna(p.nombre, B.tareas.filter((t) => t.proyecto === p.nombre), p.color === 'rojo' ? 'rojo' : ''));
+  }
+  $('#tablero').innerHTML = cols.join('');
+}
+function pintarFicha() {
+  const f = $('#ficha'); const t = sel && porGid(sel);
+  if (!t) { f.classList.remove('abierta'); return; }
+  const bloqueada = B.bloqueados.some((x) => x.gid === t.gid);
+  f.innerHTML = `
+    <div class="fc">
+      <button class="bt" onclick="hecha('${t.gid}')">✓ Marcar como hecha</button>
+      <span class="esp"></span>
+      <a class="ic" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana" style="text-decoration:none">↗</a>
+      <button class="ic" onclick="cerrar()" title="Cerrar">✕</button>
+    </div>
+    <div class="fb">
+      <h2>${esc(t.nombre)}</h2>
+      <dl class="campos">
+        <dt>Responsable</dt><dd>${avatar(t.asignado)} ${esc(t.asignado || 'Sin asignar')}</dd>
+        <dt>Fecha</dt><dd>${fechaChip(t)}${t.vencida ? ' <span class="fch venc">· vencida</span>' : ''}</dd>
+        <dt>Proyecto</dt><dd>${chipProy(t.proyecto)}</dd>
+        <dt>Sección</dt><dd>${esc(t.seccion || '—')}</dd>
+        ${B.top3.includes(t.gid) ? '<dt>Regla del 3</dt><dd><span class="foco">FOCO</span> una de las 3 de hoy</dd>' : ''}
+      </dl>
+      ${bloqueada ? `<div class="bloque decision"><h4>Tu decisión</h4>
+        <textarea id="nota" placeholder="Nota para el agente (obligatoria si pides cambios)"></textarea>
+        <div class="bts"><button class="bt pri" onclick="decide('${t.gid}','aprobado')">Aprobar</button><button class="bt" onclick="decide('${t.gid}','cambios')">Pedir cambios</button><button class="bt" onclick="decide('${t.gid}','rechazado')">Rechazar</button></div></div>` : ''}
+      <div class="bloque"><h4>Descripción y comentarios</h4>
+        <div class="hueco">Aún no se piden a Asana (hueco 1 del brief). Si eliges esta variante, aquí van las notas, los comentarios y las subtareas, y se puede comentar sin salir.</div></div>
+    </div>`;
+  f.classList.add('abierta');
+}
+function pintar() {
+  $('#estado').textContent = (B.modo === 'demo' ? 'DEMO · ' : '') + 'Asana ' + haceCuanto(B.synced_at);
+  pestanas(); pintarTablero(); pintarFicha();
+}
+function abrir(gid) { sel = gid; pintarTablero(); pintarFicha(); }
+function cerrar() { sel = null; pintarTablero(); pintarFicha(); }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrar(); });
+async function hecha(gid, el) {
+  el?.classList.add('hecha');
+  try { await completarTarea(gid); if (sel === gid) sel = null; setTimeout(cargar, 350); } catch (e) { el?.classList.remove('hecha'); toast('Error: ' + e.message); }
+}
+async function decide(gid, d) {
+  const nota = ($('#nota')?.value || '').trim();
+  if (d === 'cambios' && !nota) { toast('Escribe qué cambios'); $('#nota').focus(); return; }
+  try { await decidirTarea(gid, d, nota); sel = null; cargar(); } catch (e) { toast('Error: ' + e.message); }
+}
+cargar().catch((e) => toast('No carga: ' + e.message));
+setInterval(() => { if (document.visibilityState === 'visible' && !sel) cargar().catch(() => {}); }, 60000);
+</script>
+</body>
+</html>
