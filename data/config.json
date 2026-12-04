@@ -1,0 +1,16 @@
+{
+  "proyectoMatriz": "Matriz",
+  "cuadrantes": [
+    "Urgente e importante",
+    "Importante no urgente",
+    "Urgente no importante",
+    "No urgente, no importante"
+  ],
+  "proyectoAgentes": "Agentes",
+  "seccionBloqueados": "Bloqueado por Cristian",
+  "seccionAprobado": "Claude Code",
+  "seccionRechazado": "Hechos",
+  "cartera": ["Rentals", "Inverpro", "PizzeríaOS", "Meta Ads", "Halo", "Clínicas", "Contabilidad", "Empresa", "Personal", "Dominate", "Sistema/DGX"],
+  "vencidasParaRojo": 3,
+  "minutosSync": 10
+}

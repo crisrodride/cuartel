@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f1115">
+<title>Matriz</title>
+<style>
+  :root { --bg:#0f1115; --card:#171a21; --card2:#1d212a; --tx:#e8eaf0; --mut:#9aa3b2; --azul:#4f7cff; --verde:#2ecc71; --amar:#f1c40f; --rojo:#e74c3c; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--tx); font:15px/1.4 system-ui,-apple-system,sans-serif; padding-bottom:72px; }
+  header { position:sticky; top:0; z-index:5; background:var(--bg); display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid #232834; }
+  header h1 { font-size:17px; margin:0; flex:1; }
+  .badge { font-size:11px; padding:3px 8px; border-radius:99px; background:#232834; color:var(--mut); }
+  .badge.demo { background:#4a3b12; color:#f1c40f; }
+  .badge.real { background:#12401f; color:#2ecc71; }
+  button, input, select { font:inherit; }
+  .btn { min-height:44px; border-radius:10px; border:1px solid #2c3342; background:var(--card2); color:var(--tx); padding:0 14px; cursor:pointer; }
+  .btn:active { transform:scale(.97); }
+  .btn.azul { background:var(--azul); border-color:var(--azul); color:#fff; font-weight:600; }
+  .btn.mini { min-height:36px; padding:0 10px; font-size:13px; }
+  nav { position:fixed; bottom:0; left:0; right:0; z-index:5; display:flex; background:#12151c; border-top:1px solid #232834; }
+  nav button { flex:1; min-height:56px; border:0; background:none; color:var(--mut); font-size:13px; cursor:pointer; }
+  nav button.on { color:var(--azul); font-weight:700; box-shadow:inset 0 2px 0 var(--azul); }
+  main { max-width:760px; margin:0 auto; padding:12px; }
+  h2 { font-size:14px; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; margin:18px 0 8px; }
+  h2:first-child { margin-top:4px; }
+  .card { display:flex; align-items:flex-start; gap:10px; background:var(--card); border-radius:12px; padding:12px; margin-bottom:8px; }
+  .card .txt { flex:1; min-width:0; }
+  .card .tit { font-weight:600; }
+  .card .tit.hecha { text-decoration:line-through; color:var(--mut); font-weight:400; }
+  .meta { font-size:12px; color:var(--mut); margin-top:2px; display:flex; gap:8px; flex-wrap:wrap; }
+  .venc { color:var(--rojo); font-weight:600; }
+  .chip { font-size:11px; background:#232834; padding:2px 7px; border-radius:99px; }
+  input[type=checkbox] { width:26px; height:26px; margin-top:6px; accent-color:var(--verde); flex:none; }
+  .palanque { min-width:44px; min-height:44px; display:grid; place-items:center; flex:none; font-size:20px; }
+  .fila { display:flex; align-items:center; gap:10px; background:var(--card); border-radius:12px; padding:12px; margin-bottom:8px; }
+  .dot { width:12px; height:12px; border-radius:99px; flex:none; }
+  .verde{background:var(--verde)} .amarillo{background:var(--amar)} .rojo{background:var(--rojo)}
+  .barra { height:10px; background:#232834; border-radius:99px; overflow:hidden; margin:6px 0; }
+  .barra>div { height:100%; background:var(--azul); }
+  .nota { font-size:12px; color:var(--mut); }
+  .acciones { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  #toast { position:fixed; bottom:72px; left:50%; transform:translateX(-50%); background:#2c3342; padding:10px 16px; border-radius:10px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:9; }
+  #toast.ver { opacity:1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🔨 Matriz</h1>
+  <span class="badge" id="badge">···</span>
+  <button class="btn mini" onclick="sincronizar()">Sync</button>
+  <a class="btn mini" href="/salir" style="display:grid;place-items:center;text-decoration:none">Salir</a>
+</header>
+<main id="vista"></main>
+<nav>
+  <button data-v="matriz" class="on">Matriz</button>
+  <button data-v="bloqueados">Decide</button>
+  <button data-v="proyectos">Proyectos</button>
+  <button data-v="objetivos">Objetivos</button>
+</nav>
+<div id="toast"></div>
+<script>
+let B = null, vista = 'matriz';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => (s || '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast = (m) => { const t = $('#toast'); t.textContent = m; t.classList.add('ver'); setTimeout(() => t.classList.remove('ver'), 2200); };
+const fecha = (d) => d ? new Date(d + 'T12:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) : '';
+async function api(path, opts) {
+  const r = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts));
+  if (r.status === 401) { location = '/login'; throw new Error('401'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+async function cargar() { B = await api('/api/board'); pintar(); }
+function pintar() {
+  $('#badge').textContent = B.modo === 'demo' ? 'demo' : (B.usuario || 'real');
+  $('#badge').className = 'badge ' + (B.modo === 'demo' ? 'demo' : 'real');
+  const v = $('#vista');
+  if (vista === 'matriz') v.innerHTML = renderMatriz();
+  if (vista === 'bloqueados') v.innerHTML = renderBloqueados();
+  if (vista === 'proyectos') v.innerHTML = renderProyectos();
+  if (vista === 'objetivos') v.innerHTML = renderObjetivos();
+}
+const tarjeta = (t, conProyecto) => `
+  <div class="card">
+    <input type="checkbox" onchange="completar('${t.gid}')" ${t.completed ? 'checked' : ''}>
+    <div class="txt">
+      <div class="tit">${B.top3.includes(t.gid) ? '🎯 ' : ''}${esc(t.nombre)}</div>
+      <div class="meta">
+        ${t.vencida ? `<span class="venc">⚠ ${fecha(t.due)}</span>` : `<span>${fecha(t.due) || 'sin fecha'}</span>`}
+        ${conProyecto ? `<span class="chip">${esc(t.proyecto)}</span>` : ''}
+        ${t.asignado ? `<span class="chip">${esc(t.asignado)}</span>` : ''}
+      </div>
+    </div>
+  </div>`;
+function renderMatriz() {
+  return B.matriz.map((c) => `
+    <h2>${esc(c.seccion)}${c.tareas.length ? ` · ${c.tareas.length}` : ''}</h2>
+    ${c.tareas.length ? c.tareas.map((t) => tarjeta(t, true)).join('') : '<div class="nota">vacío</div>'}
+  `).join('');
+}
+function renderBloqueados() {
+  if (!B.bloqueados.length) return '<h2>Bloqueado por Cristian</h2><div class="nota">Nada bloqueado. Las máquinas agradecidas. 🤖</div>';
+  return `<h2>Bloqueado por Cristian · ${B.bloqueados.length}</h2>` + B.bloqueados.map((t) => `
+    <div class="card" style="align-items:stretch;flex-direction:column">
+      <div style="display:flex;gap:10px">
+        <div class="txt">
+          <div class="tit">${esc(t.nombre)}</div>
+          <div class="meta">${t.vencida ? `<span class="venc">⚠ ${fecha(t.due)}</span>` : `<span>${fecha(t.due) || 'sin fecha'}</span>`}<span class="chip">${esc(t.proyecto)}</span></div>
+        </div>
+      </div>
+      <div class="acciones">
+        <button class="btn azul mini" onclick="decidir('${t.gid}','aprobado')">✅ Aprobar</button>
+        <button class="btn mini" onclick="decidir('${t.gid}','cambios')">↩️ Cambios</button>
+        <button class="btn mini" onclick="decidir('${t.gid}','rechazado')">❌ Rechazar</button>
+      </div>
+    </div>`).join('');
+}
+function renderProyectos() {
+  if (!B.proyectos.length) return '<h2>Cartera</h2><div class="nota">sin proyectos</div>';
+  return '<h2>Cartera <span class="nota">(🔴 ' + (B.proyectos.filter(p=>p.color==='rojo').length) + ' · 🟡 ' + (B.proyectos.filter(p=>p.color==='amarillo').length) + ' · 🟢 ' + (B.proyectos.filter(p=>p.color==='verde').length) + ')</span></h2>'
+    + B.proyectos.map((p) => `
+    <div class="fila">
+      <span class="dot ${p.color}"></span>
+      <div class="txt" style="flex:1"><b>${esc(p.nombre)}</b><div class="nota">${p.abiertas} abiertas${p.vencidas ? ` · <span class="venc">${p.vencidas} vencidas</span>` : ''}</div></div>
+    </div>`).join('');
+}
+function renderObjetivos() {
+  const o = B.objetivos; if (!o.principal) return '<div class="nota">sin objetivos</div>';
+  const eur = (n) => new Intl.NumberFormat('es-ES').format(Math.round(n)) + ' €';
+  const pct = o.principal.meta ? Math.min(100, Math.round(100 * o.principal.actual / o.principal.meta)) : 0;
+  return `<h2>${esc(o.principal.nombre)}</h2>
+    <div class="card" style="flex-direction:column;width:100%">
+      <div><b>${eur(o.principal.actual)}</b> <span class="nota">de ${eur(o.principal.meta)} · ${pct}%</span></div>
+      <div class="barra"><div style="width:${pct}%"></div></div>
+      <button class="btn mini" onclick="editarObjetivo(${o.principal.id},'actual',${o.principal.actual})">Actualizar cifra</button>
+    </div>
+    <h2>Por negocio</h2>` + o.hijos.map((h) => `
+    <div class="fila">
+      <div style="flex:1"><b>${esc(h.nombre)}</b><div class="barra"><div style="width:${h.meta ? Math.min(100, Math.round(100 * h.actual / h.meta)) : 0}%"></div></div></div>
+      <button class="btn mini" onclick="editarObjetivo(${h.id},'actual',${h.actual})">${eur(h.actual)}</button>
+      <span class="nota">${eur(h.meta)}</span>
+    </div>`).join('') + `
+    <h2>Conexión Asana</h2>
+    <div class="fila"><div style="flex:1">Modo <b>${B.modo}</b>. Pega el token de acceso personal (Ajustes → API de Asana) y el panel leerá tu Asana real.</div>
+    <button class="btn mini" onclick="pegarToken()">Pegar token</button></div>`;
+}
+async function completar(gid) { try { await api(`/api/tarea/${gid}/completar`, { method: 'POST', body: JSON.stringify({ completed: true }) }); toast('Hecha ✓'); cargar(); } catch (e) { toast('Error: ' + e.message); cargar(); } }
+async function decidir(gid, d) {
+  let nota = ''; if (d === 'cambios') { nota = prompt('¿Qué cambios?') || ''; }
+  try { await api(`/api/tarea/${gid}/decidir`, { method: 'POST', body: JSON.stringify({ decision: d, nota }) }); toast({ aprobado: 'Aprobado — el agente se pone', rechazado: 'Rechazado', cambios: 'Cambios pedidos' }[d]); cargar(); } catch (e) { toast('Error: ' + e.message); }
+}
+async function editarObjetivo(id) { const v = prompt('Cifra actual (€):'); if (v !== null) { await api('/api/objetivo', { method: 'POST', body: JSON.stringify({ id, actual: Number(v.replace(/[^\d.]/g, '')) }) }); cargar(); } }
+async function sincronizar() { toast('Sincronizando…'); try { const r = await api('/api/sync', { method: 'POST' }); toast(`${r.total} tareas · modo ${r.modo}`); cargar(); } catch (e) { toast('Sync falló: ' + e.message); } }
+async function pegarToken() { const t = prompt('Token de Asana (acceso personal):'); if (!t) return; try { await api('/api/token', { method: 'POST', body: JSON.stringify({ token: t.trim() }) }); toast('Conectado a Asana real'); cargar(); } catch (e) { toast('No válido: ' + e.message); } }
+document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach((x) => x.classList.remove('on'));
+  b.classList.add('on'); vista = b.dataset.v; pintar();
+});
+cargar();
+setInterval(() => { if (document.visibilityState === 'visible') cargar().catch(() => {}); }, 60000);
+</script>
+</body>
+</html>

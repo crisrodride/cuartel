@@ -1,0 +1,59 @@
+// asana.mjs — cliente mínimo de la API de Asana (app.asana.com/api/1.0).
+// Solo lo que necesita el panel: proyectos, secciones, tareas, completar, comentar, mover de sección.
+import { demoFuente } from './fixtures-demo.mjs';
+
+async function req(base, tok, method, p, body) {
+  const res = await fetch(base + p, {
+    method,
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`${method} ${p} -> ${res.status} ${JSON.stringify(j).slice(0, 200)}`);
+  return j;
+}
+
+function asanaFuente({ token, base }) {
+  const OPT = 'opt_fields=gid,name,completed,due_on,assignee.gid,assignee.name,memberships.project.gid,memberships.section.gid,memberships.section.name';
+  return {
+    modo: 'real',
+    async me() { const j = await req(base, token, 'GET', '/users/me'); return j.data; },
+    async projects() { const j = await req(base, token, 'GET', '/projects?limit=100'); return j.data; },
+    async sections(pgid) { const j = await req(base, token, 'GET', `/projects/${pgid}/sections?limit=100`); return j.data; },
+    async tasks(pgid) {
+      const out = []; let offset = null;
+      do {
+        const j = await req(base, token, 'GET', `/projects/${pgid}/tasks?${OPT}${offset ? `&offset=${encodeURIComponent(offset)}` : ''}`);
+        out.push(...j.data);
+        offset = j.next_page?.offset ?? null;
+      } while (offset && out.length < 2000);
+      // resolver nombre de sección por gid (las tareas solo traen el gid en memberships)
+      const secs = await this.sections(pgid);
+      const porNombre = Object.fromEntries(secs.map((s) => [s.gid, s.name]));
+      return out.map((t) => {
+        const m = (t.memberships || []).find((x) => x.project?.gid === pgid) || t.memberships?.[0];
+        t.section = { gid: m?.section?.gid, name: porNombre[m?.section?.gid] ?? m?.section?.name ?? null };
+        return t;
+      });
+    },
+    async complete(gid, completed) { const j = await req(base, token, 'PUT', `/tasks/${gid}`, { data: { completed: !!completed } }); return j.data; },
+    async addStory(gid, texto) { await req(base, token, 'POST', `/tasks/${gid}/stories`, { data: { text: texto } }); return { ok: true }; },
+    // PUT memberships reemplaza las membresías: conservamos las de otros proyectos y cambiamos la sección de este
+    async moveSection(gid, pgid, seccionNombre) {
+      const secs = await this.sections(pgid);
+      const s = secs.find((x) => x.name === seccionNombre);
+      if (!s) throw new Error(`sección «${seccionNombre}» no existe en el proyecto de Asana`);
+      const j = await req(base, token, 'GET', `/tasks/${gid}?opt_fields=memberships.project.gid,memberships.section.gid`);
+      const memberships = (j.data.memberships || [])
+        .filter((m) => m.project?.gid !== pgid)
+        .map((m) => ({ project: m.project.gid, section: m.section?.gid }))
+        .concat([{ project: pgid, section: s.gid }]);
+      await req(base, token, 'PUT', `/tasks/${gid}`, { data: { memberships } });
+      return { ok: true, section: s.name };
+    },
+  };
+}
+
+export function crearFuente({ token, base = 'https://app.asana.com/api/1.0' }) {
+  return token ? asanaFuente({ token, base }) : demoFuente();
+}

@@ -1,0 +1,53 @@
+// mock-asana.mjs — servidor que imita la API de Asana sobre los fixtures demo.
+// Para probar el cliente real (HTTP) sin token: ASANA_API=http://localhost:8999/1.0
+import { createServer } from 'node:http';
+import { demoFuente } from '../fixtures-demo.mjs';
+
+const f = demoFuente();
+const PORT = Number(process.env.MOCK_PORT || 8999);
+
+const send = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+
+createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://x');
+  const p = u.pathname.replace(/^\/1\.0/, '');
+  let body = {};
+  if (req.method !== 'GET') body = await new Promise((ok) => { let s = ''; req.on('data', (c) => (s += c)); req.on('end', () => ok(JSON.parse(s || '{}'))); });
+  let m;
+  if (req.method === 'GET' && p === '/users/me') return send(res, 200, { data: await f.me() });
+  if (req.method === 'GET' && p === '/projects') return send(res, 200, { data: await f.projects() });
+  if ((m = p.match(/^\/projects\/([^/]+)\/sections$/))) return send(res, 200, { data: await f.sections(m[1]) });
+  if ((m = p.match(/^\/projects\/([^/]+)\/tasks$/))) {
+    const secs = await f.sections(m[1]);
+    const porNombre = Object.fromEntries(secs.map((s) => [s.gid, s.name]));
+    const tareas = (await f.tasks(m[1])).map((t) => ({
+      gid: t.gid, name: t.name, completed: t.completed, due_on: t.due_on, assignee: t.assignee,
+      memberships: [{ project: { gid: m[1] }, section: { gid: t.section?.gid ?? t.memberships[0].section.gid, name: porNombre[t.memberships[0].section.gid] } }],
+    }));
+    return send(res, 200, { data: tareas, next_page: null });
+  }
+  if ((m = p.match(/^\/tasks\/([^/]+)$/)) && req.method === 'GET') {
+    const projs = await f.projects();
+    const planos = (await Promise.all(projs.map(async (pr) => ({ pr, ts: await f.tasks(pr.gid) })))).flatMap((o) => o.ts.map((x) => ({ pr: o.pr, x })));
+    const t = planos.find((o) => o.x.gid === m[1]);
+    if (!t) return send(res, 404, { errors: [{ message: 'not found' }] });
+    return send(res, 200, { data: { memberships: [{ project: { gid: t.pr.gid }, section: { gid: t.x.memberships[0].section.gid } }] } });
+  }
+  if ((m = p.match(/^\/tasks\/([^/]+)$/)) && req.method === 'PUT') {
+    const d = body.data || {};
+    if ('completed' in d) await f.complete(m[1], d.completed);
+    if (Array.isArray(d.memberships)) {
+      for (const mm of d.memberships) {
+        const secs = await f.sections(mm.project);
+        const s = secs.find((x) => x.gid === mm.section);
+        if (s) await f.moveSection(m[1], mm.project, s.name);
+      }
+    }
+    return send(res, 200, { data: { gid: m[1] } });
+  }
+  if ((m = p.match(/^\/tasks\/([^/]+)\/stories$/)) && req.method === 'POST') {
+    await f.addStory(m[1], body?.data?.text || '');
+    return send(res, 200, { data: { gid: 'story-1' } });
+  }
+  return send(res, 404, { errors: [{ message: `mock: no existe ${req.method} ${p}` }] });
+}).listen(PORT, () => console.log(`[mock-asana] :${PORT}`));
