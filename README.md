@@ -53,6 +53,11 @@ con el panel añadido a pantalla de inicio (PWA).
   hostname a la aplicación de Access «dgx». Cuando funcione, apagar el túnel trycloudflare de :8878 (público, solo con clave).
 - `data/vapid.json` (clave privada de los avisos) está en git desde dd72c91: sin remoto, no ha salido de aquí; sacado del índice.
 
+## Decisión de vista (05-dic 01:52)
+**Gana la variante A.** Pendiente de remate en `docs/brief-claude-code-2.md` (traspasado al vault):
+estado «En proceso» persistido en Asana, subtareas, chip de proyecto en la Matriz; calendario el
+último. Fuera: timeline, varios responsables y Notion (cerrado: no conectar).
+
 ## Qué falta
 **Los pendientes vivos están en el vault**: `/workspace/buzon/enviado/2026-12-04-2245-constructor-pendientes-matriz.md`
 (vista y funciones → Claude Code desde el vault; infraestructura → Constructor). Brief completo
