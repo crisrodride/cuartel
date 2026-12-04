@@ -52,18 +52,21 @@
   <h1>🔨 Matriz</h1>
   <span class="badge" id="badge">···</span>
   <button class="btn mini" onclick="sincronizar()">Sync</button>
+  <button class="btn mini" onclick="activarAvisos()" title="Activar avisos en este dispositivo">🔔</button>
   <a class="btn mini" href="/salir" style="display:grid;place-items:center;text-decoration:none">Salir</a>
 </header>
 <main id="vista"></main>
 <nav>
   <button data-v="matriz" class="on">Matriz</button>
   <button data-v="bloqueados">Decide</button>
+  <button data-v="todas">Todas</button>
   <button data-v="proyectos">Proyectos</button>
   <button data-v="objetivos">Objetivos</button>
 </nav>
 <div id="toast"></div>
 <script>
 let B = null, vista = 'matriz';
+let filtro = { q: '', proy: '' };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => (s || '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast = (m) => { const t = $('#toast'); t.textContent = m; t.classList.add('ver'); setTimeout(() => t.classList.remove('ver'), 2200); };
@@ -82,6 +85,7 @@ function pintar() {
   const v = $('#vista');
   if (vista === 'matriz') v.innerHTML = renderMatriz();
   if (vista === 'bloqueados') v.innerHTML = renderBloqueados();
+  if (vista === 'todas') v.innerHTML = renderTodas();
   if (vista === 'proyectos') v.innerHTML = renderProyectos();
   if (vista === 'objetivos') v.innerHTML = renderObjetivos();
 }
@@ -120,13 +124,40 @@ function renderBloqueados() {
       </div>
     </div>`).join('');
 }
+function tareasFiltradas() {
+  return (B.tareas || []).filter((t) => (!filtro.proy || t.proyecto === filtro.proy) && (!filtro.q || t.nombre.toLowerCase().includes(filtro.q)));
+}
+function renderTodas() {
+  const proys = [...new Set((B.tareas || []).map((t) => t.proyecto))].sort();
+  return `<h2>Todas las abiertas · ${tareasFiltradas().length}</h2>
+    <div class="fila" style="gap:8px">
+      <input placeholder="Buscar…" value="${esc(filtro.q)}" style="flex:1;min-width:0;padding:8px;border-radius:8px;border:1px solid #333;background:#181b22;color:#eee" oninput="filtro.q=this.value.toLowerCase();repintarLista()">
+      <select onchange="filtro.proy=this.value;repintarLista()" style="min-height:40px;border-radius:8px;border:1px solid #333;background:#181b22;color:#eee">
+        <option value="">Todos los proyectos</option>
+        ${proys.map((p) => `<option ${filtro.proy === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}
+      </select>
+    </div>
+    <div id="lista">${listaTodas()}</div>`;
+}
+function listaTodas() {
+  const ts = tareasFiltradas();
+  return ts.length ? ts.map((t) => tarjeta(t, true)).join('') : '<div class="nota">nada aquí 🎉</div>';
+}
+function repintarLista() { const el = document.getElementById('lista'); if (el) el.innerHTML = listaTodas(); }
+function irTodas(nombre) {
+  filtro.proy = nombre;
+  vista = 'todas';
+  document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x.dataset.v === 'todas'));
+  pintar();
+}
 function renderProyectos() {
   if (!B.proyectos.length) return '<h2>Cartera</h2><div class="nota">sin proyectos</div>';
   return '<h2>Cartera <span class="nota">(🔴 ' + (B.proyectos.filter(p=>p.color==='rojo').length) + ' · 🟡 ' + (B.proyectos.filter(p=>p.color==='amarillo').length) + ' · 🟢 ' + (B.proyectos.filter(p=>p.color==='verde').length) + ')</span></h2>'
     + B.proyectos.map((p) => `
-    <div class="fila">
+    <div class="fila" style="cursor:pointer" onclick="irTodas('${esc(p.nombre).replace(/'/g, "\\'")}')">
       <span class="dot ${p.color}"></span>
       <div class="txt" style="flex:1"><b>${esc(p.nombre)}</b><div class="nota">${p.abiertas} abiertas${p.vencidas ? ` · <span class="venc">${p.vencidas} vencidas</span>` : ''}</div></div>
+      <span class="nota">ver →</span>
     </div>`).join('');
 }
 function renderObjetivos() {
@@ -155,6 +186,19 @@ async function decidir(gid, d) {
   try { await api(`/api/tarea/${gid}/decidir`, { method: 'POST', body: JSON.stringify({ decision: d, nota }) }); toast({ aprobado: 'Aprobado — el agente se pone', rechazado: 'Rechazado', cambios: 'Cambios pedidos' }[d]); cargar(); } catch (e) { toast('Error: ' + e.message); }
 }
 async function editarObjetivo(id) { const v = prompt('Cifra actual (€):'); if (v !== null) { await api('/api/objetivo', { method: 'POST', body: JSON.stringify({ id, actual: Number(v.replace(/[^\d.]/g, '')) }) }); cargar(); } }
+const urlB64 = (b64) => { const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/')); return new Uint8Array([...s].map((c) => c.charCodeAt(0))); };
+async function activarAvisos() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return toast('Este navegador no admite avisos push');
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return toast('Has dicho que no a los avisos 😶');
+    const { key } = await api('/api/push/vapid');
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(key) });
+    await api('/api/push/subscribe', { method: 'POST', body: JSON.stringify(sub.toJSON()) });
+    toast('Avisos activados en este dispositivo 🔔');
+  } catch (e) { toast('No pudo activarse: ' + e.message); }
+}
 async function sincronizar() { toast('Sincronizando…'); try { const r = await api('/api/sync', { method: 'POST' }); toast(`${r.total} tareas · modo ${r.modo}`); cargar(); } catch (e) { toast('Sync falló: ' + e.message); } }
 async function pegarToken() { const t = prompt('Token de Asana (acceso personal):'); if (!t) return; try { await api('/api/token', { method: 'POST', body: JSON.stringify({ token: t.trim() }) }); toast('Conectado a Asana real'); cargar(); } catch (e) { toast('No válido: ' + e.message); } }
 document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {

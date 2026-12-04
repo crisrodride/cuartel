@@ -1,1 +1,1 @@
-{"name":"matriz","private":true,"type":"module","scripts":{"start":"node server.mjs","mock":"node scripts/mock-asana.mjs","test":"node scripts/smoke.mjs"},"dependencies":{"better-sqlite3":"^13.2.0"}}
+{"name":"matriz","private":true,"type":"module","scripts":{"start":"node server.mjs","mock":"node scripts/mock-asana.mjs","test":"node scripts/smoke.mjs"},"dependencies":{"better-sqlite3":"^13.2.0","web-push":"^4.0.0"}}

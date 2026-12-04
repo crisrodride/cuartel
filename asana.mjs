@@ -35,7 +35,15 @@ function asanaFuente({ token, base, workspace }) {
     modo: 'real',
     async me() { const j = await req(base, token, 'GET', '/users/me'); return j.data; },
     // la API real pide workspace (o created_by); si CFG no lo tiene se intenta sin él y el error dira que falta
-    async projects() { const j = await req(base, token, 'GET', '/projects?limit=100' + (workspace ? `&workspace=${encodeURIComponent(workspace)}` : '')); return j.data; },
+    async projects() {
+      const out = []; let offset = null;
+      do {
+        const j = await req(base, token, 'GET', `/projects?limit=100${workspace ? `&workspace=${encodeURIComponent(workspace)}` : ''}${offset ? `&offset=${encodeURIComponent(offset)}` : ''}`);
+        out.push(...j.data);
+        offset = j.next_page?.offset ?? null;
+      } while (offset && out.length < 2000);
+      return out;
+    },
     async sections(pgid) { const j = await req(base, token, 'GET', `/projects/${pgid}/sections?limit=100`); return j.data; },
     async tasks(pgid) {
       const out = []; let offset = null;

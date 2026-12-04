@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, createHmac } from 'node:crypto';
 import Database from 'better-sqlite3';
+import * as webpush from 'web-push'; // v3+: exports nombrados, sin default
 import { crearFuente } from './asana.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -32,7 +33,27 @@ CREATE TABLE IF NOT EXISTS objetivos (
   unidad TEXT DEFAULT '€', principal INTEGER DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT);
+CREATE TABLE IF NOT EXISTS suscripciones (endpoint TEXT PRIMARY KEY, creado TEXT);
 `);
+
+// ---------- web push (portátil + móvil con el mismo mecanismo) ----------
+const VAPID_PATH = path.join(DATA, 'vapid.json');
+let vapid = null;
+try { vapid = JSON.parse(fs.readFileSync(VAPID_PATH, 'utf8')); } catch {}
+if (!vapid) {
+  vapid = webpush.generateVAPIDKeys();
+  fs.writeFileSync(VAPID_PATH, JSON.stringify(vapid));
+  try { fs.chmodSync(VAPID_PATH, 0o600); } catch {}
+}
+webpush.setVapidDetails('mailto:constructor@dgx.local', vapid.publicKey, vapid.privateKey);
+async function notificar(title, body, url = '/', tag = 'matriz') {
+  const subs = db.prepare('SELECT endpoint FROM suscripciones').all();
+  for (const s of subs) {
+    try { await webpush.sendNotification({ endpoint: s.endpoint }, JSON.stringify({ title, body, url, tag })); }
+    catch (e) { if ([404, 410].includes(e.statusCode)) db.prepare('DELETE FROM suscripciones WHERE endpoint=?').run(s.endpoint); }
+  }
+  return subs.length;
+}
 const setMeta = (k, v) => db.prepare('INSERT INTO meta VALUES (?,?) ON CONFLICT(clave) DO UPDATE SET valor=excluded.valor').run(k, v);
 const getMeta = (k) => db.prepare('SELECT valor FROM meta WHERE clave=?').get(k)?.valor ?? null;
 
@@ -80,13 +101,19 @@ async function sync() {
     db.exec('CREATE TEMP TABLE IF NOT EXISTS _vistos (gid TEXT PRIMARY KEY); DELETE FROM _vistos;');
     const insV = db.prepare('INSERT OR IGNORE INTO _vistos VALUES (?)');
     for (const g of vistos) insV.run(g);
-    const ph = proyectos.map(() => '?').join(',');
-    borradas = db.prepare(`DELETE FROM tareas WHERE proyecto_gid IN (${ph}) AND gid NOT IN (SELECT gid FROM _vistos)`)
-      .run(...proyectos.map((p) => p.gid)).changes;
+    // el espejo es de UNA sola fuente: lo que Asana ya no trae (p.ej. proyecto archivado) se fuera
+    borradas = db.prepare('DELETE FROM tareas WHERE gid NOT IN (SELECT gid FROM _vistos)').run().changes;
   }
   setMeta('synced_at', new Date().toISOString());
   setMeta('modo', fuente.modo);
   setMeta('last_sync_error', '');
+  // aviso push si han caído tareas nuevas en «Decide» (bloqueadas esperando a Cristian)
+  try {
+    const n = db.prepare('SELECT COUNT(*) c FROM tareas WHERE completed=0 AND seccion=?').get(CFG.seccionBloqueados)?.c ?? 0;
+    const antes = Number(getMeta('avisado_bloqueados') ?? n);
+    if (n > antes) await notificar('Te tocan ' + n + ' decisiones', 'Hay tareas bloqueadas esperando tu OK en la Matriz.', '/', 'decide');
+    setMeta('avisado_bloqueados', String(n));
+  } catch {}
   return { total, borradas, modo: fuente.modo };
   } catch (e) {
     setMeta('last_sync_error', String(e?.message || e).slice(0, 300));
@@ -128,11 +155,20 @@ async function cuerpo(req) {
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }); // UTC+4: no cambiar de día a las 04:00
 function board() {
   const abiertas = db.prepare('SELECT * FROM tareas WHERE completed=0 ORDER BY CASE WHEN due IS NULL THEN 1 ELSE 0 END, due').all();
-  const porSeccion = (proy, secc) => abiertas.filter((t) => t.proyecto === proy && t.seccion === secc);
-  const matriz = (CFG.cuadrantes || []).map((s) => ({
-    seccion: s,
-    tareas: porSeccion(CFG.proyectoMatriz, s).map((t) => ({ ...t, vencida: !!t.due && t.due < hoy() })),
-  }));
+  const conBandera = abiertas.map((t) => ({ ...t, vencida: !!t.due && t.due < hoy() }));
+  // emparejamiento tolerante: config puede traer nombre exacto o substring del proyecto real
+  const esProyecto = (t, cfg) => !!cfg && (t.proyecto === cfg || t.proyecto.toLowerCase().includes(cfg.toLowerCase()));
+  const porSeccion = (proy, secc) => abiertas.filter((t) => esProyecto(t, proy) && (t.seccion === secc || (t.seccion || '').toLowerCase().includes((secc || '').toLowerCase())));
+  // las secciones reales del proyecto Matriz tienen nombres con variantes/duplicados:
+  // se clasifican por palabras clave, no por nombre exacto de config
+  const cuadranteDe = (sec) => {
+    const s = (sec || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const urg = /urgente/.test(s) && !/no\s*urgente/.test(s);
+    const imp = /importante/.test(s) && !/no\s*importante/.test(s);
+    return urg && imp ? 0 : imp ? 1 : urg ? 2 : 3;
+  };
+  const matriz = (CFG.cuadrantes || []).map((s) => ({ seccion: s, tareas: [] }));
+  for (const t of conBandera) if (esProyecto(t, CFG.proyectoMatriz)) matriz[cuadranteDe(t.seccion)].tareas.push(t);
   const top3 = matriz[0]?.tareas.slice(0, 3).map((t) => t.gid) ?? [];
   const bloqueados = porSeccion(CFG.proyectoAgentes, CFG.seccionBloqueados).map((t) => ({ ...t, vencida: !!t.due && t.due < hoy() }));
   const nombres = [...new Set(abiertas.map((t) => t.proyecto))];
@@ -141,7 +177,7 @@ function board() {
     const ia = orden.indexOf(a), ib = orden.indexOf(b);
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
   });
-  const proyectos = nombres.filter((p) => p !== CFG.proyectoMatriz && p !== CFG.proyectoAgentes).map((p) => {
+  const proyectos = nombres.filter((p) => !esProyecto({ proyecto: p }, CFG.proyectoMatriz) && !esProyecto({ proyecto: p }, CFG.proyectoAgentes)).map((p) => {
     const ts = abiertas.filter((t) => t.proyecto === p);
     const vencidas = ts.filter((t) => t.due && t.due < hoy()).length;
     return { nombre: p, abiertas: ts.length, vencidas, color: vencidas >= (CFG.vencidasParaRojo || 3) ? 'rojo' : vencidas >= 1 ? 'amarillo' : 'verde' };
@@ -149,7 +185,7 @@ function board() {
   const objs = db.prepare('SELECT * FROM objetivos ORDER BY principal DESC, id').all();
   return {
     modo: fuente.modo, usuario, synced_at: getMeta('synced_at'),
-    matriz, top3, bloqueados, proyectos,
+    matriz, top3, bloqueados, proyectos, tareas: conBandera,
     objetivos: { principal: objs.find((o) => o.principal) || null, hijos: objs.filter((o) => !o.principal) },
   };
 }
@@ -187,8 +223,9 @@ const server = await import('node:http').then(({ createServer }) => createServer
     if (req.method === 'GET' && p === '/') {
       return send(res, 200, fs.readFileSync(path.join(HERE, 'index.html')), 'text/html; charset=utf-8');
     }
-    if (req.method === 'GET' && /^\/(manifest\.webmanifest|icon-\d+\.png)$/.test(p)) {
-      const tipo = p.endsWith('.png') ? 'image/png' : 'application/manifest+json; charset=utf-8';
+    if (req.method === 'GET' && /^\/(manifest\.webmanifest|sw\.js|icon-\d+\.png)$/.test(p)) {
+      const tipo = p === '/sw.js' ? 'text/javascript; charset=utf-8'
+        : p.endsWith('.png') ? 'image/png' : 'application/manifest+json; charset=utf-8';
       try { return send(res, 200, fs.readFileSync(path.join(HERE, p)), tipo); } catch { return send(res, 404, { error: 'no existe ' + p }); }
     }
     if (req.method === 'GET' && p === '/api/estado') {
@@ -197,6 +234,20 @@ const server = await import('node:http').then(({ createServer }) => createServer
     if (req.method === 'POST' && p === '/api/sync') {
       const r = await syncSegura();
       return send(res, 200, { ok: true, ...r });
+    }
+    // ---- web push: el navegador (portátil o móvil) se apunta aquí ----
+    if (req.method === 'GET' && p === '/api/push/vapid') return send(res, 200, { key: vapid.publicKey });
+    if (req.method === 'POST' && p === '/api/push/subscribe') {
+      const s = await cuerpo(req);
+      if (!s?.endpoint) return send(res, 400, { error: 'falta endpoint' });
+      db.prepare('INSERT INTO suscripciones (endpoint, creado) VALUES (?,?) ON CONFLICT(endpoint) DO UPDATE SET creado=excluded.creado').run(s.endpoint, new Date().toISOString());
+      const n = await notificar('Matriz', 'Prueba de aviso: así te llegará cuando algo te necesite 🔔', '/', 'test');
+      return send(res, 200, { ok: true, suscriptores: n });
+    }
+    if (req.method === 'POST' && p === '/api/push/unsubscribe') {
+      const s = await cuerpo(req);
+      if (s?.endpoint) db.prepare('DELETE FROM suscripciones WHERE endpoint=?').run(s.endpoint);
+      return send(res, 200, { ok: true });
     }
     if (req.method === 'GET' && p === '/api/board') return send(res, 200, board());
 
@@ -268,6 +319,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
 server.listen(PORT, () => {
   fs.writeFileSync(path.join(DATA, 'server.pid'), String(process.pid));
   console.log(`[matriz] :${PORT} modo=${fuente.modo} pid=${process.pid}`);
+  if (fuente.modo === 'real') fuente.me().then((u) => { usuario = u?.name || null; }).catch(() => {});
   syncSegura().then((r) => console.log('[matriz] sync inicial', JSON.stringify(r))).catch((e) => console.error('[matriz] sync inicial FALLA:', e.message));
 });
 const intervalo = (CFG.minutosSync || 10) * 60e3;

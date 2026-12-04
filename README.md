@@ -22,7 +22,25 @@ Feedback completo en `docs/feedback-cto.md`. Verificados y arreglados el mismo d
 - P2-5: clave con `:` admitida, `hoy()` en hora de Madrid, `auth.txt` a 600, config admite copia en `data/`.
 Smoke ampliado a 18 checks (fantasma borrado + auth real). Abiertos: prueba contra app.asana.com con token (depende de Cristian), webhook en vez de poll, decisión sobre Notion.
 
+## Ronda «no salen todas las tareas» (04-dic noche)
+- El proyecto real se llama **«Matriz de prioridades»**, no «Matriz»: los nombres de
+  config ahora se emparejan por substring (y las secciones de los cuadrantes por
+  palabras clave «urgente/importante», tolerando sus 6 variantes en Asana).
+- Pestaña nueva **«Todas»**: búsqueda + filtro por proyecto; la cartera es clicable
+  (abre Todas filtrada). El board devuelve `tareas` abiertas para poder filtrar en cliente.
+- `projects()` con paginación por offset y el espejo se limpia contra TODO lo visto
+  (antes dejaba huérfanas de proyectos sacados de la lista).
+
+## Avisos (portátil + móvil)
+Web Push con `web-push` v4 + `sw.js`. En cada dispositivo: abrir el panel por el
+túnel HTTPS y pulsar **🔔** → permitir notificaciones. El servidor avisa cuando
+sube el número de tareas en «Decide» (comparando con `avisado_bloqueados` en meta
+tras cada sync). Claves VAPID en `data/vapid.json` (600). Suscripciones en tabla
+`suscripciones`; 404/410 limpian la suscripción muerta. En iOS el push solo funciona
+con el panel añadido a pantalla de inicio (PWA).
+
 ## Qué falta
-PWA ya montada (manifest + iconos: «añadir a pantalla de inicio» en el móvil). Queda
-webhook de Asana en vez de sync periódico y decidir qué pasa con Notion.
+Queda webhook de Asana en vez de sync periódico, decidir qué pasa con Notion y fija
+URL (API token de Cloudflare → matriz.solvex.works). Dos nubes a vigilar: URL del
+túnel efímera y token JWT de Asana que caduca en ~1 h (re-pegar cuando avise el panel).
 Esto lo despliega Claude Code cuando sea producto.
