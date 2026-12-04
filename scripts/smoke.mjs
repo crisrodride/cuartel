@@ -1,6 +1,7 @@
 // smoke.mjs — E2E contra el mock de Asana (sin token real). node scripts/smoke.mjs
 import { spawn } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -78,6 +79,26 @@ try {
   // decisión inválida -> 400
   const r = await fetch('http://localhost:8881/api/tarea/xxx/decidir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"decision":"nop"}' });
   check('decisión inválida 400', r.status === 400, String(r.status));
+
+  // P0-2: fantasma en el espejo -> la sync lo borra
+  const Database = (await import('better-sqlite3')).default;
+  const db2 = new Database(DB);
+  const pg = db2.prepare('SELECT proyecto_gid g FROM tareas LIMIT 1').get().g;
+  db2.prepare('INSERT INTO tareas (gid,nombre,proyecto,proyecto_gid,actualizado) VALUES (?,?,?,?,?)').run('fantasma-9', 'tarea borrada en Asana', 'x', pg, new Date().toISOString());
+  db2.close();
+  const s2 = await post('http://localhost:8881/api/sync');
+  check('sync borra tareas desaparecidas', s2.borradas >= 1, JSON.stringify(s2));
+
+  // P2-5: auth con clave que lleva ':' en el password
+  fs.writeFileSync(path.join(SDATA, 'auth.txt'), 'carda:to:ken\n');
+  arrancar('node', ['server.mjs'], { PORT: '8882', MATRIZ_DB: '/tmp/matriz-smoke-auth.db', MATRIZ_DATA: SDATA, ASANA_TOKEN: 'smoke', ASANA_API: 'http://localhost:8999/1.0' });
+  await sleep(1200);
+  const rAuth = await fetch('http://localhost:8882/api/board');
+  check('sin auth -> 401', rAuth.status === 401, String(rAuth.status));
+  const rOk = await fetch('http://localhost:8882/api/board', { headers: { Authorization: 'Basic ' + Buffer.from('carda:to:ken').toString('base64') } });
+  check('basic con clave con dos puntos -> 200', rOk.status === 200, String(rOk.status));
+  const rMal = await fetch('http://localhost:8882/api/board', { headers: { Authorization: 'Basic ' + Buffer.from('carda:nope').toString('base64') } });
+  check('basic con clave mala -> 401', rMal.status === 401, String(rMal.status));
 } catch (e) {
   console.error('SMOKE EXCEPCIÓN:', e.message);
   fallos++;

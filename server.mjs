@@ -12,7 +12,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DATA = process.env.MATRIZ_DATA || path.join(HERE, 'data');
 fs.mkdirSync(DATA, { recursive: true });
 const PORT = Number(process.env.PORT || 8878);
-const CFG = JSON.parse(fs.readFileSync(path.join(HERE, 'data/config.json'), 'utf8'));
+const CFG_PATH = fs.existsSync(path.join(DATA, 'config.json')) ? path.join(DATA, 'config.json') : path.join(HERE, 'data/config.json');
+const CFG = JSON.parse(fs.readFileSync(CFG_PATH, 'utf8'));
 const db = new Database(process.env.MATRIZ_DB || path.join(DATA, 'matriz.db'));
 db.pragma('journal_mode = WAL');
 
@@ -45,11 +46,18 @@ if (!db.prepare('SELECT COUNT(*) c FROM objetivos').get().c) {
 // ---------- fuente Asana / demo ----------
 const tokenPath = path.join(DATA, 'token.txt');
 const leerToken = () => { try { return fs.readFileSync(tokenPath, 'utf8').trim(); } catch { return ''; } };
-let fuente = crearFuente({ token: process.env.ASANA_TOKEN || leerToken(), base: process.env.ASANA_API || 'https://app.asana.com/api/1.0' });
+const ASANA_BASE = process.env.ASANA_API || 'https://app.asana.com/api/1.0';
+let fuente = crearFuente({ token: process.env.ASANA_TOKEN || leerToken(), base: ASANA_BASE, workspace: CFG.workspace || undefined });
 let usuario = fuente.modo === 'demo' ? 'demo' : null;
 
+// mutex casero: temporizador + botón + post-decisión no lanzan dos syncs a la vez
+let syncando = null;
+const syncSegura = () => { if (!syncando) syncando = sync().finally(() => { syncando = null; }); return syncando; };
+
 async function sync() {
+  try {
   const proyectos = await fuente.projects();
+  const vistos = [];
   const up = db.prepare(`INSERT INTO tareas (gid,nombre,proyecto,proyecto_gid,seccion,asignado,due,completed,actualizado)
     VALUES (@gid,@nombre,@proyecto,@proyecto_gid,@seccion,@asignado,@due,@completed,@ahora)
     ON CONFLICT(gid) DO UPDATE SET nombre=@nombre,proyecto=@proyecto,proyecto_gid=@proyecto_gid,seccion=@seccion,asignado=@asignado,due=@due,completed=@completed,actualizado=@ahora`);
@@ -63,12 +71,27 @@ async function sync() {
         due: t.due_on || null, completed: t.completed ? 1 : 0, ahora: new Date().toISOString(),
       });
       total++;
+      vistos.push(t.gid);
     }
   }
-  // desaparecidas de Asana -> fuera del espejo (las decisiones locales viven en su tabla)
+  // desaparecidas de Asana -> fuera del espejo (borrado real; las decisiones locales viven en su tabla)
+  let borradas = 0;
+  if (proyectos.length) {
+    db.exec('CREATE TEMP TABLE IF NOT EXISTS _vistos (gid TEXT PRIMARY KEY); DELETE FROM _vistos;');
+    const insV = db.prepare('INSERT OR IGNORE INTO _vistos VALUES (?)');
+    for (const g of vistos) insV.run(g);
+    const ph = proyectos.map(() => '?').join(',');
+    borradas = db.prepare(`DELETE FROM tareas WHERE proyecto_gid IN (${ph}) AND gid NOT IN (SELECT gid FROM _vistos)`)
+      .run(...proyectos.map((p) => p.gid)).changes;
+  }
   setMeta('synced_at', new Date().toISOString());
   setMeta('modo', fuente.modo);
-  return { total, modo: fuente.modo };
+  setMeta('last_sync_error', '');
+  return { total, borradas, modo: fuente.modo };
+  } catch (e) {
+    setMeta('last_sync_error', String(e?.message || e).slice(0, 300));
+    throw e;
+  }
 }
 
 // ---------- autenticación (patrón vinted-ledger: clave + cookie sin estado) ----------
@@ -87,7 +110,7 @@ const basicOk = (req) => {
   const h = req.headers.authorization || '';
   if (!h.startsWith('Basic ') || !CRED) return false;
   const par = Buffer.from(h.slice(6), 'base64').toString('utf8');
-  return par === CRED || par.split(':')[1] === CLAVE;
+  return par === CRED || par.slice(par.indexOf(':') + 1) === CLAVE;
 };
 const autenticado = (req) => NOAUTH || basicOk(req) || sesiona(cookieDe(req));
 
@@ -102,7 +125,7 @@ async function cuerpo(req) {
 }
 
 // ---------- vista tablero ----------
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }); // UTC+4: no cambiar de día a las 04:00
 function board() {
   const abiertas = db.prepare('SELECT * FROM tareas WHERE completed=0 ORDER BY CASE WHEN due IS NULL THEN 1 ELSE 0 END, due').all();
   const porSeccion = (proy, secc) => abiertas.filter((t) => t.proyecto === proy && t.seccion === secc);
@@ -164,11 +187,15 @@ const server = await import('node:http').then(({ createServer }) => createServer
     if (req.method === 'GET' && p === '/') {
       return send(res, 200, fs.readFileSync(path.join(HERE, 'index.html')), 'text/html; charset=utf-8');
     }
+    if (req.method === 'GET' && /^\/(manifest\.webmanifest|icon-\d+\.png)$/.test(p)) {
+      const tipo = p.endsWith('.png') ? 'image/png' : 'application/manifest+json; charset=utf-8';
+      try { return send(res, 200, fs.readFileSync(path.join(HERE, p)), tipo); } catch { return send(res, 404, { error: 'no existe ' + p }); }
+    }
     if (req.method === 'GET' && p === '/api/estado') {
-      return send(res, 200, { ok: true, modo: fuente.modo, usuario, synced_at: getMeta('synced_at'), tareas: db.prepare('SELECT COUNT(*) c FROM tareas').get().c, token_configurado: !!leerToken() });
+      return send(res, 200, { ok: true, modo: fuente.modo, usuario, synced_at: getMeta('synced_at'), last_sync_error: getMeta('last_sync_error') || null, tareas: db.prepare('SELECT COUNT(*) c FROM tareas').get().c, token_configurado: !!leerToken() });
     }
     if (req.method === 'POST' && p === '/api/sync') {
-      const r = await sync();
+      const r = await syncSegura();
       return send(res, 200, { ok: true, ...r });
     }
     if (req.method === 'GET' && p === '/api/board') return send(res, 200, board());
@@ -194,7 +221,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
       db.prepare(`INSERT INTO decisiones (gid,nombre,decision,nota,resuelta_en) VALUES (?,?,?,?,?)
         ON CONFLICT(gid) DO UPDATE SET decision=excluded.decision, nota=excluded.nota, resuelta_en=excluded.resuelta_en`)
         .run(m[1], t.nombre, decision, nota || null, new Date().toISOString());
-      await sync().catch(() => {});
+      await syncSegura().catch(() => {}); // si la sync de después falla, la decisión ya está escrita: se ve en last_sync_error
       return send(res, 200, { ok: true, decision, tarea: t.nombre });
     }
     // cola de decisiones para los agentes: qué he aprobado y aún no han recogido
@@ -213,12 +240,24 @@ const server = await import('node:http').then(({ createServer }) => createServer
     if (req.method === 'POST' && p === '/api/token') {
       const { token } = await cuerpo(req);
       if (!token || token.length < 10) return send(res, 400, { error: 'token demasiado corto' });
+      const nueva = crearFuente({ token: token.trim(), base: ASANA_BASE, workspace: CFG.workspace || undefined });
+      // valido el token ANTES de conmutar la fuente: si no vale, el panel se queda como estaba
+      let u;
+      try { u = await nueva.me(); }
+      catch (e) { return send(res, 401, { ok: false, error: 'token no válido: ' + String(e.message || e).slice(0, 160), modo: fuente.modo }); }
       fs.mkdirSync(DATA, { recursive: true });
       fs.writeFileSync(tokenPath, token.trim() + '\n', { mode: 0o600 });
-      fuente = crearFuente({ token: token.trim(), base: process.env.ASANA_API || 'https://app.asana.com/api/1.0' });
-      usuario = await fuente.me().then((u) => u?.name).catch(() => null);
+      fuente = nueva;
+      usuario = u?.name || null;
       const r = await sync().catch((e) => ({ error: String(e.message || e) }));
-      return send(res, r.error ? 502 : 200, { ok: !r.error, ...r });
+      return send(res, r.error ? 502 : 200, { ok: !r.error, usuario, ...r });
+    }
+    if (req.method === 'DELETE' && p === '/api/token') {
+      fs.rmSync(tokenPath, { force: true });
+      fuente = crearFuente({});
+      usuario = 'demo';
+      const r = await sync().catch((e) => ({ error: String(e.message || e) }));
+      return send(res, 200, { ok: !r.error, modo: 'demo', ...r });
     }
     return send(res, 404, { error: `no existe ${p}` });
   } catch (e) {
@@ -229,7 +268,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
 server.listen(PORT, () => {
   fs.writeFileSync(path.join(DATA, 'server.pid'), String(process.pid));
   console.log(`[matriz] :${PORT} modo=${fuente.modo} pid=${process.pid}`);
-  sync().then((r) => console.log('[matriz] sync inicial', JSON.stringify(r))).catch((e) => console.error('[matriz] sync inicial FALLA:', e.message));
+  syncSegura().then((r) => console.log('[matriz] sync inicial', JSON.stringify(r))).catch((e) => console.error('[matriz] sync inicial FALLA:', e.message));
 });
 const intervalo = (CFG.minutosSync || 10) * 60e3;
-setInterval(() => sync().catch((e) => console.error('[matriz] sync:', e.message)), intervalo);
+setInterval(() => syncSegura().catch((e) => console.error('[matriz] sync:', e.message)), intervalo);

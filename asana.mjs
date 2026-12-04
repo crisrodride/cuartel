@@ -2,23 +2,40 @@
 // Solo lo que necesita el panel: proyectos, secciones, tareas, completar, comentar, mover de sección.
 import { demoFuente } from './fixtures-demo.mjs';
 
+// timeout de 15s y un reintento con espera en 429/5xx o corte de conexión
 async function req(base, tok, method, p, body) {
-  const res = await fetch(base + p, {
-    method,
-    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`${method} ${p} -> ${res.status} ${JSON.stringify(j).slice(0, 200)}`);
-  return j;
+  for (let intento = 0; ; intento++) {
+    try {
+      const res = await fetch(base + p, {
+        method,
+        headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(15000),
+      });
+      if ((res.status === 429 || res.status >= 500) && intento === 0) {
+        await new Promise((ok) => setTimeout(ok, 1200));
+        continue;
+      }
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(`${method} ${p} -> ${res.status} ${JSON.stringify(j).slice(0, 200)}`);
+      return j;
+    } catch (e) {
+      if (intento === 0 && ['TimeoutError', 'AbortError', 'TypeError'].includes(e?.name)) {
+        await new Promise((ok) => setTimeout(ok, 300));
+        continue;
+      }
+      throw e;
+    }
+  }
 }
 
-function asanaFuente({ token, base }) {
+function asanaFuente({ token, base, workspace }) {
   const OPT = 'opt_fields=gid,name,completed,due_on,assignee.gid,assignee.name,memberships.project.gid,memberships.section.gid,memberships.section.name';
   return {
     modo: 'real',
     async me() { const j = await req(base, token, 'GET', '/users/me'); return j.data; },
-    async projects() { const j = await req(base, token, 'GET', '/projects?limit=100'); return j.data; },
+    // la API real pide workspace (o created_by); si CFG no lo tiene se intenta sin él y el error dira que falta
+    async projects() { const j = await req(base, token, 'GET', '/projects?limit=100' + (workspace ? `&workspace=${encodeURIComponent(workspace)}` : '')); return j.data; },
     async sections(pgid) { const j = await req(base, token, 'GET', `/projects/${pgid}/sections?limit=100`); return j.data; },
     async tasks(pgid) {
       const out = []; let offset = null;
@@ -54,6 +71,6 @@ function asanaFuente({ token, base }) {
   };
 }
 
-export function crearFuente({ token, base = 'https://app.asana.com/api/1.0' }) {
-  return token ? asanaFuente({ token, base }) : demoFuente();
+export function crearFuente({ token, base = 'https://app.asana.com/api/1.0', workspace }) {
+  return token ? asanaFuente({ token, base, workspace }) : demoFuente();
 }

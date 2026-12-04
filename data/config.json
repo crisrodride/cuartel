@@ -11,6 +11,7 @@
   "seccionAprobado": "Claude Code",
   "seccionRechazado": "Hechos",
   "cartera": ["Rentals", "Inverpro", "PizzeríaOS", "Meta Ads", "Halo", "Clínicas", "Contabilidad", "Empresa", "Personal", "Dominate", "Sistema/DGX"],
+  "workspace": null,
   "vencidasParaRojo": 3,
   "minutosSync": 10
 }
