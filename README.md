@@ -67,7 +67,15 @@ SIGKILL/OOM; el DGX va a 107 GB usados de 124). Desde 05-dic 17:50 (GMT+4):
 - `vigila-matriz.sh` lo lanza la automatización «Paneles en pie» cada 15 min (job
   `18584d49`): cubre supervisor muerto, node colgado y reinicio del contenedor; log en
   `/tmp/vigila-matriz.log`. Probado matando node y el supervisor: renace en 3-4s.
-Si los códigos 137 se repiten, hay que mirar RSS de server.mjs y bajar el sync o el caché.
+Causa raíz encontrada el mismo día: el contenedor tiene un **límite duro de 4 GiB**
+(`/sys/fs/cgroup/memory.max`) tocado a tope, y `memory.events` marca `oom_kill 5`: el
+nuclear ya había matado 5 procesos aquí — por eso moría sin dejar rastro. Mitigaciones:
+`node --max-old-space-size=192` (si el heap se desborda, revienta dentro de node con pila
+y renace en 3s en vez de ser baja del OOM-killer) y handlers de SIGTERM/SIGINT/SIGHUP +
+uncaught/unhandled en server.mjs (ninguna muerte vuelve a ser muda; SIGKILL se ve como
+137 en el log del supervisor). El problema de fondo es de contenedor, de matriz: el
+gateway OpenClaw consume ~2,1 GB de los 4 GiB. Si los 137 vuelven, pedir subir la
+memoria del contenedor (o recortar el gateway).
 
 ## Qué falta
 **Los pendientes vivos están en el vault**: `/workspace/buzon/enviado/2026-12-04-2245-constructor-pendientes-matriz.md`

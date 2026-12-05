@@ -9,7 +9,9 @@ mkdir -p data
 echo $$ > data/supervisor.pid
 echo "[$(date '+%F %T')] supervisor arriba (pid $$, port $PORT)" >> "$SLOG"
 while true; do
-  PORT="$PORT" node server.mjs >> /tmp/matriz-server.log 2>&1
+  # tope de heap: mejor que reviente dentro de node (134, con pila y relanzado
+  # en 3s) a que el OOM-killer del contenedor (4 GiB) nos elija por glotones
+  PORT="$PORT" node --max-old-space-size=192 server.mjs >> /tmp/matriz-server.log 2>&1
   code=$?
   echo "[$(date '+%F %T')] server.mjs murió (code=$code) -> relanzo en 3s" >> "$SLOG"
   sleep 3

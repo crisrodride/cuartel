@@ -388,3 +388,16 @@ server.listen(PORT, () => {
 });
 const intervalo = (CFG.minutosSync || 10) * 60e3;
 setInterval(() => syncSegura().catch((e) => console.error('[matriz] sync:', e.message)), intervalo);
+
+// nunca morir en silencio: SIGTERM/SIGINT/SIGHUP dejan rastro (SIGKILL/OOM lo
+// registra supervisa.sh con code=137). Los handlers de errores evitan que un
+// fallo puntual de un request tumbe el proceso entero.
+for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+  process.on(sig, () => {
+    console.log(`[matriz] ${sig} recibido -> salgo en orden`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 2000).unref();
+  });
+}
+process.on('uncaughtException', (e) => console.error('[matriz] uncaughtException:', e?.stack || String(e)));
+process.on('unhandledRejection', (e) => console.error('[matriz] unhandledRejection:', e?.stack || String(e)));
