@@ -89,6 +89,45 @@ try {
   const s2 = await post('http://localhost:8881/api/sync');
   check('sync borra tareas desaparecidas', s2.borradas >= 1, JSON.stringify(s2));
 
+  // ---- estados por etiquetas (plan gratis: sin Custom Fields; «Hecho» no es estado) ----
+  b = await get('http://localhost:8881/api/board');
+  const ge = b.tareas.find((t) => t.estado === 'Sin empezar').gid;
+  check('estado por defecto Sin empezar', !!ge);
+  await post(`http://localhost:8881/api/tarea/${ge}/estado`, { estado: 'En proceso' });
+  b = await get('http://localhost:8881/api/board');
+  check('estado En proceso en el board', b.tareas.find((t) => t.gid === ge)?.estado === 'En proceso');
+  await post('http://localhost:8881/api/sync'); // la etiqueta vive en Asana: tras re-sincronizar debe seguir ahí
+  b = await get('http://localhost:8881/api/board');
+  check('estado sobrevive a la sync (tag real)', b.tareas.find((t) => t.gid === ge)?.estado === 'En proceso');
+  await post(`http://localhost:8881/api/tarea/${ge}/estado`, { estado: 'Sin empezar' });
+  b = await get('http://localhost:8881/api/board');
+  check('volver a Sin empezar quita la etiqueta', b.tareas.find((t) => t.gid === ge)?.estado === 'Sin empezar');
+  const rEst = await fetch(`http://localhost:8881/api/tarea/${ge}/estado`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"estado":"Hecho"}' });
+  check('«Hecho» ya no es estado del selector -> 400', rEst.status === 400, String(rEst.status));
+
+  // ---- ficha: detalle, notas, subtareas ----
+  const det = await get(`http://localhost:8881/api/tarea/${ge}/detalle`);
+  check('detalle con tarea y subtasks', !!det.tarea && Array.isArray(det.subtasks), JSON.stringify(det).slice(0, 120));
+  await post(`http://localhost:8881/api/tarea/${ge}/notas`, { notas: 'nota de smoke' });
+  check('notas viajan a Asana', (await get(`http://localhost:8881/api/tarea/${ge}/detalle`)).tarea.notas === 'nota de smoke');
+  await post(`http://localhost:8881/api/tarea/${ge}/subtarea`, { nombre: 'paso 1' });
+  const det2 = await get(`http://localhost:8881/api/tarea/${ge}/detalle`);
+  check('subtarea creada', det2.subtasks.some((s) => s.nombre === 'paso 1' && !s.completed), JSON.stringify(det2.subtasks));
+  b = await get('http://localhost:8881/api/board');
+  check('contador de subtareas en la fila', b.tareas.find((t) => t.gid === ge)?.num_subtasks === 1, String(b.tareas.find((t) => t.gid === ge)?.num_subtasks));
+  const stGid = det2.subtasks.find((s) => s.nombre === 'paso 1').gid;
+  await post(`http://localhost:8881/api/tarea/${stGid}/completar`, { completed: true });
+  const det3 = await get(`http://localhost:8881/api/tarea/${ge}/detalle`);
+  check('subtarea completada', det3.subtasks.find((s) => s.gid === stGid)?.completed === true);
+  b = await get('http://localhost:8881/api/board');
+  check('contador 1/1 tras completar la subtarea', b.tareas.find((t) => t.gid === ge)?.num_completed_subtasks === 1);
+
+  // ---- vista de hechas con vuelta atrás ----
+  check('hechas incluye la tarea completada antes', (b.hechas || []).some((h) => h.gid === g1));
+  await post(`http://localhost:8881/api/tarea/${g1}/completar`, { completed: false });
+  b = await get('http://localhost:8881/api/board');
+  check('deshecha vuelve a abiertas', !b.hechas.some((h) => h.gid === g1) && b.tareas.some((t) => t.gid === g1));
+
   // variantes de vista: se sirven y llaman al mismo /api/board
   const va = await fetch('http://localhost:8881/variante/a');
   const vaTxt = await va.text();
