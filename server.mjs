@@ -35,6 +35,15 @@ CREATE TABLE IF NOT EXISTS objetivos (
 CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT);
 CREATE TABLE IF NOT EXISTS suscripciones (endpoint TEXT PRIMARY KEY, creado TEXT);
 `);
+// migración ligera: SQLite no admite IF NOT EXISTS en ADD COLUMN; repetir es no-op
+for (const col of ['estado TEXT', 'num_subtasks INTEGER DEFAULT 0', 'num_completed_subtasks INTEGER DEFAULT 0', 'completed_at TEXT']) {
+  try { db.exec(`ALTER TABLE tareas ADD COLUMN ${col}`); } catch {}
+}
+// Estados del selector (4): «Hecho» NO es estado, es el tick completed de Asana.
+// El plan gratis no tiene Custom Fields (la API responde 402): el estado viaja en ETIQUETAS del workspace.
+// «Sin empezar» = tarea sin ninguna de estas etiquetas.
+const ESTADOS = ['Sin empezar', 'En proceso', 'En espera', 'En revisión'];
+const ESTADOS_CON_TAG = ESTADOS.filter((e) => e !== 'Sin empezar');
 
 // ---------- web push (portátil + móvil con el mismo mecanismo) ----------
 const VAPID_PATH = path.join(DATA, 'vapid.json');
@@ -79,17 +88,22 @@ async function sync() {
   try {
   const proyectos = await fuente.projects();
   const vistos = [];
-  const up = db.prepare(`INSERT INTO tareas (gid,nombre,proyecto,proyecto_gid,seccion,asignado,due,completed,actualizado)
-    VALUES (@gid,@nombre,@proyecto,@proyecto_gid,@seccion,@asignado,@due,@completed,@ahora)
-    ON CONFLICT(gid) DO UPDATE SET nombre=@nombre,proyecto=@proyecto,proyecto_gid=@proyecto_gid,seccion=@seccion,asignado=@asignado,due=@due,completed=@completed,actualizado=@ahora`);
+  const up = db.prepare(`INSERT INTO tareas (gid,nombre,proyecto,proyecto_gid,seccion,asignado,due,completed,estado,num_subtasks,num_completed_subtasks,completed_at,actualizado)
+    VALUES (@gid,@nombre,@proyecto,@proyecto_gid,@seccion,@asignado,@due,@completed,@estado,@nsub,@ncsub,@completed_at,@ahora)
+    ON CONFLICT(gid) DO UPDATE SET nombre=@nombre,proyecto=@proyecto,proyecto_gid=@proyecto_gid,seccion=@seccion,asignado=@asignado,due=@due,completed=@completed,
+      estado=@estado,num_subtasks=@nsub,num_completed_subtasks=@ncsub,
+      completed_at=CASE WHEN @completed=1 THEN COALESCE(completed_at,@ahora) ELSE NULL END, actualizado=@ahora`);
   let total = 0;
   for (const p of proyectos) {
     const tareas = await fuente.tasks(p.gid);
     for (const t of tareas) {
+      const etq = (t.tags || []).map((x) => x.name).find((n) => ESTADOS_CON_TAG.includes(n));
       up.run({
         gid: t.gid, nombre: t.name || '', proyecto: p.name, proyecto_gid: p.gid,
         seccion: t.section?.name ?? null, asignado: t.assignee?.name ?? null,
         due: t.due_on || null, completed: t.completed ? 1 : 0, ahora: new Date().toISOString(),
+        estado: etq || 'Sin empezar', nsub: t.num_subtasks ?? 0, ncsub: t.num_completed_subtasks ?? 0,
+        completed_at: t.completed ? new Date().toISOString() : null,
       });
       total++;
       vistos.push(t.gid);
@@ -183,9 +197,11 @@ function board() {
     return { nombre: p, abiertas: ts.length, vencidas, color: vencidas >= (CFG.vencidasParaRojo || 3) ? 'rojo' : vencidas >= 1 ? 'amarillo' : 'verde' };
   });
   const objs = db.prepare('SELECT * FROM objetivos ORDER BY principal DESC, id').all();
+  // hechas: últimas 100; completed_at existe desde ahora -> COALESCE con actualizado para las antiguas
+  const hechas = db.prepare('SELECT gid,nombre,proyecto,proyecto_gid,due,completed_at,actualizado FROM tareas WHERE completed=1 ORDER BY COALESCE(completed_at, actualizado) DESC LIMIT 100').all();
   return {
     modo: fuente.modo, usuario, synced_at: getMeta('synced_at'),
-    matriz, top3, bloqueados, proyectos, tareas: conBandera,
+    matriz, top3, bloqueados, proyectos, tareas: conBandera, hechas,
     objetivos: { principal: objs.find((o) => o.principal) || null, hijos: objs.filter((o) => !o.principal) },
   };
 }
@@ -264,8 +280,48 @@ const server = await import('node:http').then(({ createServer }) => createServer
       const { completed } = await cuerpo(req);
       const val = completed === undefined ? 0 : (completed ? 1 : 0);
       await fuente.complete(m[1], !!val);
-      db.prepare('UPDATE tareas SET completed=?, actualizado=? WHERE gid=?').run(val, new Date().toISOString(), m[1]);
+      const camb = db.prepare('UPDATE tareas SET completed=?, completed_at=?, actualizado=? WHERE gid=?').run(val, val ? new Date().toISOString() : null, new Date().toISOString(), m[1]).changes;
+      if (!camb) await syncSegura().catch(() => {}); // era una subtarea: el contador del padre solo se arregla sincronizando
       return send(res, 200, { ok: true, gid: m[1], completed: !!val });
+    }
+    // estado: quita la etiqueta de estado anterior y pone la nueva en Asana; el espejo se actualiza al acto
+    if ((m = p.match(/^\/api\/tarea\/([^/]+)\/estado$/)) && req.method === 'POST') {
+      const { estado } = await cuerpo(req);
+      if (!ESTADOS.includes(estado)) return send(res, 400, { error: `estado ha de ser: ${ESTADOS.join(' | ')}` });
+      const t = db.prepare('SELECT * FROM tareas WHERE gid=?').get(m[1]);
+      if (!t) return send(res, 404, { error: 'tarea no está en el espejo (sincroniza)' });
+      const anterior = ESTADOS_CON_TAG.includes(t.estado) ? t.estado : null;
+      const nuevo = estado === 'Sin empezar' ? null : estado;
+      if (anterior !== nuevo) {
+        try {
+          if (anterior) await fuente.removeTag(m[1], await fuente.ensureTag(anterior));
+          if (nuevo) await fuente.addTag(m[1], await fuente.ensureTag(nuevo));
+        } catch (e) { return send(res, 502, { error: 'Asana: ' + String(e?.message || e).slice(0, 160) }); }
+      }
+      db.prepare('UPDATE tareas SET estado=?, actualizado=? WHERE gid=?').run(estado, new Date().toISOString(), m[1]);
+      return send(res, 200, { ok: true, gid: m[1], estado });
+    }
+    if ((m = p.match(/^\/api\/tarea\/([^/]+)\/detalle$/)) && req.method === 'GET') {
+      const t = db.prepare('SELECT * FROM tareas WHERE gid=?').get(m[1]);
+      if (!t) return send(res, 404, { error: 'tarea no está en el espejo (sincroniza)' });
+      const [d, subs] = await Promise.all([fuente.detail(m[1]).catch(() => null), fuente.subtasks(m[1]).catch(() => [])]);
+      return send(res, 200, {
+        tarea: { ...t, notas: d?.notes ?? t.notas ?? '' },
+        subtasks: subs.map((s) => ({ gid: s.gid, nombre: s.name, completed: !!s.completed, due: s.due_on || null, asignado: s.assignee?.name || null })),
+      });
+    }
+    if ((m = p.match(/^\/api\/tarea\/([^/]+)\/subtarea$/)) && req.method === 'POST') {
+      const { nombre } = await cuerpo(req);
+      if (!nombre || !String(nombre).trim()) return send(res, 400, { error: 'nombre requerido' });
+      const st = await fuente.addSubtask(m[1], String(nombre).trim());
+      await syncSegura().catch(() => {}); // refresca el contador de subtareas de la fila
+      return send(res, 200, { ok: true, gid: st.gid });
+    }
+    if ((m = p.match(/^\/api\/tarea\/([^/]+)\/notas$/)) && req.method === 'POST') {
+      const { notas } = await cuerpo(req);
+      await fuente.setNotes(m[1], String(notas ?? ''));
+      db.prepare('UPDATE tareas SET notas=?, actualizado=? WHERE gid=?').run(String(notas ?? ''), new Date().toISOString(), m[1]);
+      return send(res, 200, { ok: true });
     }
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/decidir$/)) && req.method === 'POST') {
       const { decision, nota } = await cuerpo(req);

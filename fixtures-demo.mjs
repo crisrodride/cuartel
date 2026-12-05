@@ -36,6 +36,8 @@ const store = {
     'p-empresa': [{ gid: 's-e1', name: 'En curso' }],
   },
   tasks: [],
+  tags: [{ gid: 'tg-proceso', name: 'En proceso' }], // como el workspace real: «En proceso» ya existía
+  subtasks: [],
 };
 const CR = { gid: 'u-cristian', name: 'Cristian' };
 const CC = { gid: 'u-claude', name: 'Claude Code' };
@@ -43,10 +45,11 @@ const ER = { gid: 'u-erick', name: 'Erick' };
 let n = 0;
 function T(project, section, name, due, assignee, completed = false) {
   store.tasks.push({
-    gid: `t-${++n}`, name, completed, due_on: due, assignee, notes: '',
+    gid: `t-${++n}`, name, completed, due_on: due, assignee, notes: '', tags: [],
     memberships: [{ project: { gid: project }, section: { gid: section } }],
   });
 }
+const tareaOD = (gid) => store.tasks.find((x) => x.gid === gid) || store.subtasks.find((x) => x.gid === gid);
 // Matriz — cuadrante 1 (su Regla del 3)
 T('p-matriz', 's-m1', 'Decide: precio del traspaso de La Latina', d(-2), CR);
 T('p-matriz', 's-m1', 'Llamar a Nicolás: cuota Inverpro de noviembre', d(0), CR);
@@ -99,11 +102,46 @@ export function demoFuente() {
     async tasks(pgid) {
       return store.tasks
         .filter((t) => memb(t).project.gid === pgid)
-        .map((t) => ({ ...t, section: secc(memb(t).section.gid) }));
+        .map((t) => ({
+          ...t, section: secc(memb(t).section.gid), tags: (t.tags || []).map((g) => store.tags.find((x) => x.gid === g)).filter(Boolean),
+          num_subtasks: store.subtasks.filter((s) => s.parent === t.gid).length,
+          num_completed_subtasks: store.subtasks.filter((s) => s.parent === t.gid && s.completed).length,
+        }));
     },
     async complete(gid, completed) {
-      const t = store.tasks.find((x) => x.gid === gid); if (!t) throw new Error('tarea no encontrada');
+      const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada');
       t.completed = !!completed; return t;
+    },
+    async tags() { return store.tags.map((x) => ({ ...x })); },
+    async createTag(nombre) {
+      if (store.tags.find((x) => x.name === nombre)) throw new Error('etiqueta duplicada');
+      const t = { gid: `tg-${store.tags.length + 1}-${Math.random().toString(36).slice(2, 6)}`, name: nombre }; store.tags.push(t); return { ...t };
+    },
+    async ensureTag(nombre) {
+      const hay = store.tags.find((x) => x.name === nombre);
+      return hay ? hay.gid : (await this.createTag(nombre)).gid;
+    },
+    async addTag(tareaGid, tagGid) {
+      const t = tareaOD(tareaGid); if (!t) throw new Error('tarea no encontrada');
+      (t.tags ||= []).push(tagGid); if (!store.tags.find((x) => x.gid === tagGid)) throw new Error('etiqueta no existe');
+    },
+    async removeTag(tareaGid, tagGid) {
+      const t = tareaOD(tareaGid); if (!t) throw new Error('tarea no encontrada');
+      t.tags = (t.tags || []).filter((g) => g !== tagGid);
+    },
+    async setNotes(gid, notes) { const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada'); t.notes = notes; return t; },
+    async detail(gid) {
+      const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada');
+      return {
+        ...t, tags: (t.tags || []).map((g) => ({ name: store.tags.find((x) => x.gid === g)?.name })).filter((x) => x.name),
+        num_subtasks: store.subtasks.filter((s) => s.parent === gid).length,
+      };
+    },
+    async subtasks(gid) { return store.subtasks.filter((s) => s.parent === gid).map((s) => ({ ...s })); },
+    async addSubtask(gid, nombre) {
+      if (!tareaOD(gid)) throw new Error('tarea no encontrada');
+      const s = { gid: `st-${store.subtasks.length + 1}`, parent: gid, name: nombre, completed: false, due_on: null, assignee: null };
+      store.subtasks.push(s); return s;
     },
     async addStory(gid, texto) {
       const t = store.tasks.find((x) => x.gid === gid); if (!t) throw new Error('tarea no encontrada');

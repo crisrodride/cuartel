@@ -16,12 +16,24 @@ createServer(async (req, res) => {
   let m;
   if (req.method === 'GET' && p === '/users/me') return send(res, 200, { data: await f.me() });
   if (req.method === 'GET' && p === '/projects') return send(res, 200, { data: await f.projects() });
+  if ((m = p.match(/^\/workspaces\/([^/]+)\/tags$/))) {
+    if (req.method === 'GET') return send(res, 200, { data: await f.tags(), next_page: null });
+    if (req.method === 'POST') { const t = await f.createTag(body?.data?.name); return send(res, 200, { data: t }); }
+  }
+  // forma real de Asana: {"data": {"tag": gid}}; si viene otra cosa, error como el de verdad
+  if ((m = p.match(/^\/tasks\/([^/]+)\/addTag$/)) && req.method === 'POST') { if (!body?.data?.tag) return send(res, 400, { errors: [{ message: 'tag: Missing input' }] }); await f.addTag(m[1], body.data.tag); return send(res, 200, { data: {} }); }
+  if ((m = p.match(/^\/tasks\/([^/]+)\/removeTag$/)) && req.method === 'POST') { if (!body?.data?.tag) return send(res, 400, { errors: [{ message: 'tag: Missing input' }] }); await f.removeTag(m[1], body.data.tag); return send(res, 200, { data: {} }); }
+  if ((m = p.match(/^\/tasks\/([^/]+)\/subtasks$/))) {
+    if (req.method === 'GET') return send(res, 200, { data: await f.subtasks(m[1]), next_page: null });
+    if (req.method === 'POST') return send(res, 200, { data: await f.addSubtask(m[1], body?.data?.name) });
+  }
   if ((m = p.match(/^\/projects\/([^/]+)\/sections$/))) return send(res, 200, { data: await f.sections(m[1]) });
   if ((m = p.match(/^\/projects\/([^/]+)\/tasks$/))) {
     const secs = await f.sections(m[1]);
     const porNombre = Object.fromEntries(secs.map((s) => [s.gid, s.name]));
     const tareas = (await f.tasks(m[1])).map((t) => ({
       gid: t.gid, name: t.name, completed: t.completed, due_on: t.due_on, assignee: t.assignee,
+      tags: t.tags, num_subtasks: t.num_subtasks, num_completed_subtasks: t.num_completed_subtasks,
       memberships: [{ project: { gid: m[1] }, section: { gid: t.section?.gid ?? t.memberships[0].section.gid, name: porNombre[t.memberships[0].section.gid] } }],
     }));
     return send(res, 200, { data: tareas, next_page: null });
@@ -31,11 +43,13 @@ createServer(async (req, res) => {
     const planos = (await Promise.all(projs.map(async (pr) => ({ pr, ts: await f.tasks(pr.gid) })))).flatMap((o) => o.ts.map((x) => ({ pr: o.pr, x })));
     const t = planos.find((o) => o.x.gid === m[1]);
     if (!t) return send(res, 404, { errors: [{ message: 'not found' }] });
-    return send(res, 200, { data: { memberships: [{ project: { gid: t.pr.gid }, section: { gid: t.x.memberships[0].section.gid } }] } });
+    const d = await f.detail(m[1]);
+    return send(res, 200, { data: { gid: m[1], name: d.name, notes: d.notes, completed: d.completed, tags: d.tags, num_subtasks: d.num_subtasks, memberships: [{ project: { gid: t.pr.gid }, section: { gid: t.x.memberships[0].section.gid } }] } });
   }
   if ((m = p.match(/^\/tasks\/([^/]+)$/)) && req.method === 'PUT') {
     const d = body.data || {};
     if ('completed' in d) await f.complete(m[1], d.completed);
+    if ('notes' in d) await f.setNotes(m[1], d.notes);
     if (Array.isArray(d.memberships)) {
       for (const mm of d.memberships) {
         const secs = await f.sections(mm.project);

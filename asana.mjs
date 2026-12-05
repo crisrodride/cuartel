@@ -30,7 +30,8 @@ async function req(base, tok, method, p, body) {
 }
 
 function asanaFuente({ token, base, workspace }) {
-  const OPT = 'opt_fields=gid,name,completed,due_on,assignee.gid,assignee.name,memberships.project.gid,memberships.section.gid,memberships.section.name';
+  const OPT = 'opt_fields=gid,name,completed,due_on,assignee.gid,assignee.name,tags.gid,tags.name,num_subtasks,num_completed_subtasks,memberships.project.gid,memberships.section.gid,memberships.section.name';
+  let tagsCache = null; // nombre -> gid; se rellena al primer uso (barato: una llamada por proceso)
   return {
     modo: 'real',
     async me() { const j = await req(base, token, 'GET', '/users/me'); return j.data; },
@@ -62,6 +63,30 @@ function asanaFuente({ token, base, workspace }) {
       });
     },
     async complete(gid, completed) { const j = await req(base, token, 'PUT', `/tasks/${gid}`, { data: { completed: !!completed } }); return j.data; },
+    // Los Custom Fields no existen en plan gratis (402): el estado viaja en ETIQUETAS del workspace.
+    async ensureTag(nombre) {
+      if (!workspace) throw new Error('hace falta CFG.workspace para gestionar etiquetas');
+      if (!tagsCache) {
+        tagsCache = new Map();
+        let offset = null;
+        do {
+          const j = await req(base, token, 'GET', `/workspaces/${workspace}/tags?opt_fields=name,gid&per_page=100${offset ? `&offset=${encodeURIComponent(offset)}` : ''}`);
+          for (const t of j.data) tagsCache.set(t.name, t.gid);
+          offset = j.next_page?.offset ?? null;
+        } while (offset);
+      }
+      if (tagsCache.has(nombre)) return tagsCache.get(nombre);
+      const j = await req(base, token, 'POST', `/workspaces/${workspace}/tags`, { data: { name: nombre } });
+      tagsCache.set(nombre, j.data.gid);
+      return j.data.gid;
+    },
+    // Asana pide {"data": {"tag": gid}} (objeto con la clave del recurso), no un escalar
+    async addTag(tareaGid, tagGid) { await req(base, token, 'POST', `/tasks/${tareaGid}/addTag`, { data: { tag: tagGid } }); },
+    async removeTag(tareaGid, tagGid) { await req(base, token, 'POST', `/tasks/${tareaGid}/removeTag`, { data: { tag: tagGid } }); },
+    async setNotes(gid, notes) { const j = await req(base, token, 'PUT', `/tasks/${gid}`, { data: { notes } }); return j.data; },
+    async detail(gid) { const j = await req(base, token, 'GET', `/tasks/${gid}?opt_fields=gid,name,notes,completed,due_on,assignee.name,tags.name,num_subtasks`); return j.data; },
+    async subtasks(gid) { const j = await req(base, token, 'GET', `/tasks/${gid}/subtasks?opt_fields=gid,name,completed,due_on,assignee.name&per_page=100`); return j.data; },
+    async addSubtask(gid, nombre) { const j = await req(base, token, 'POST', `/tasks/${gid}/subtasks`, { data: { name: nombre } }); return j.data; },
     async addStory(gid, texto) { await req(base, token, 'POST', `/tasks/${gid}/stories`, { data: { text: texto } }); return { ok: true }; },
     // PUT memberships reemplaza las membresías: conservamos las de otros proyectos y cambiamos la sección de este
     async moveSection(gid, pgid, seccionNombre) {
