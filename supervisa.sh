@@ -3,6 +3,10 @@
 # relanza en ~3s y anota el código de salida (137=SIGKILL/OOM, 143=SIGTERM).
 # Lo arranca start.sh con setsid nohup; no lanzar a mano dos veces.
 cd "$(dirname "$0")" || exit 1
+# Que OpenClaw no nos marque como sacrificables: sin esto, todo lo nacido de un
+# exec suyo sale con oom_score_adj=1000 y el OOM-killer del host elige primero
+# al panel (5 muertes por OOM registradas el 05-dic). Ver docs/platforms/linux.md.
+export OPENCLAW_CHILD_OOM_SCORE_ADJ=0
 PORT="${PORT:-8878}"
 SLOG=/tmp/matriz-supervisor.log
 mkdir -p data

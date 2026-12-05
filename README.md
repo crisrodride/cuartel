@@ -67,15 +67,17 @@ SIGKILL/OOM; el DGX va a 107 GB usados de 124). Desde 05-dic 17:50 (GMT+4):
 - `vigila-matriz.sh` lo lanza la automatización «Paneles en pie» cada 15 min (job
   `18584d49`): cubre supervisor muerto, node colgado y reinicio del contenedor; log en
   `/tmp/vigila-matriz.log`. Probado matando node y el supervisor: renace en 3-4s.
-Causa raíz encontrada el mismo día: el contenedor tiene un **límite duro de 4 GiB**
-(`/sys/fs/cgroup/memory.max`) tocado a tope, y `memory.events` marca `oom_kill 5`: el
-nuclear ya había matado 5 procesos aquí — por eso moría sin dejar rastro. Mitigaciones:
-`node --max-old-space-size=192` (si el heap se desborda, revienta dentro de node con pila
-y renace en 3s en vez de ser baja del OOM-killer) y handlers de SIGTERM/SIGINT/SIGHUP +
-uncaught/unhandled en server.mjs (ninguna muerte vuelve a ser muda; SIGKILL se ve como
-137 en el log del supervisor). El problema de fondo es de contenedor, de matriz: el
-gateway OpenClaw consume ~2,1 GB de los 4 GiB. Si los 137 vuelven, pedir subir la
-memoria del contenedor (o recortar el gateway).
+Causa raíz (corregida el 05-dic noche, `memory.max` en realidad es `max` — no hay
+tope de 4 GiB en el contenedor): **el host del DGX pasa apuro de memoria** (swap
+12/16 GB) y OpenClaw lanza cada exec con `oom_score_adj=1000` por diseño (los hijos
+son los sacrificables, docs/platforms/linux.md). Los paneles, nacidos de un exec, eran
+los candidatos nº1 del OOM-killer del host: `memory.events` → `oom_kill 5`. Fix gratis:
+lanzarlos con `OPENCLAW_CHILD_OOM_SCORE_ADJ=0` en el env del spawn (la automatización
+«Paneles en pie» lo pasa en el `exec()` del script) — verificado end-to-end: matando
+la pila, renace con adj=0. Sumado a `--max-old-space-size=192` + handlers de señal en
+server.mjs. Ojo: si el host se aprieta de verdad, a adj=0 el killer mira el tamaño y el
+gateway (2,3 GB) pesa más que los paneles (~200 MB); el problema de fondo es qué ocupa
+107 GB en el host, fuera de este contenedor.
 
 ## Qué falta
 **Los pendientes vivos están en el vault**: `/workspace/buzon/enviado/2026-12-04-2245-constructor-pendientes-matriz.md`
