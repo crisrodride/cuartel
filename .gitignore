@@ -5,3 +5,4 @@ data/token.txt
 data/auth.txt
 data/vapid.json
 data/matriz-antes-*.db
+data/supervisor.pid

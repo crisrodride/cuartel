@@ -58,6 +58,17 @@ con el panel añadido a pantalla de inicio (PWA).
 estado «En proceso» persistido en Asana, subtareas, chip de proyecto en la Matriz; calendario el
 último. Fuera: timeline, varios responsables y Notion (cerrado: no conectar).
 
+## Fiabilidad: supervisor + watchdog (05-dic)
+El panel moría en silencio cada pocas horas (13 reinicios en 2 días, sin stack → pinta
+SIGKILL/OOM; el DGX va a 107 GB usados de 124). Desde 05-dic 17:50 (GMT+4):
+- `supervisa.sh` envuelve a `node server.mjs` y lo relanza en ~3s si muere; anota el
+  código de salida en `/tmp/matriz-supervisor.log` (137=OOM/SIGKILL, 143=SIGTERM).
+- `start.sh` ahora levanta el supervisor (pid en `data/supervisor.pid`), no node directo.
+- `vigila-matriz.sh` lo lanza la automatización «Paneles en pie» cada 15 min (job
+  `18584d49`): cubre supervisor muerto, node colgado y reinicio del contenedor; log en
+  `/tmp/vigila-matriz.log`. Probado matando node y el supervisor: renace en 3-4s.
+Si los códigos 137 se repiten, hay que mirar RSS de server.mjs y bajar el sync o el caché.
+
 ## Qué falta
 **Los pendientes vivos están en el vault**: `/workspace/buzon/enviado/2026-12-04-2245-constructor-pendientes-matriz.md`
 (vista y funciones → Claude Code desde el vault; infraestructura → Constructor). Brief completo
