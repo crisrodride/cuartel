@@ -13,7 +13,7 @@
   .barra select { height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 8px; }
   .tog { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mut); cursor: pointer; user-select: none; }
   .tabla { background: var(--sup); border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; }
-  .fila, .cab { display: grid; grid-template-columns: 40px minmax(0, 1fr) 96px 200px 170px 44px; align-items: center; }
+  .fila, .cab { display: grid; grid-template-columns: 40px minmax(0, 1fr) 90px 170px 140px 128px 44px; align-items: center; }
   .cab { background: var(--sup); font-size: 12px; color: var(--mut); border-bottom: 1px solid var(--borde); }
   .cab > div { padding: 8px 10px; border-left: 1px solid var(--borde); }
   .cab > div:first-child, .cab > div:nth-child(2) { border-left: 0; }
@@ -39,9 +39,33 @@
   .sem { width: 10px; height: 10px; border-radius: 99px; }
   .sem.verde { background: var(--ok); } .sem.amarillo { background: #e2a200; } .sem.rojo { background: var(--venc); }
   .num { justify-content: flex-end; font-variant-numeric: tabular-nums; }
+  .t.linkt { cursor: pointer; } .t.linkt:hover { text-decoration: underline; }
+  .subn { margin-left: 8px; font-size: 11px; color: var(--mut); cursor: pointer; border: 1px solid var(--borde); border-radius: 6px; padding: 0 6px; flex: none; white-space: nowrap; }
+  .subn:hover { color: var(--tx); }
+  .est { height: 26px; border: 1px solid var(--borde); background: var(--sup); color: var(--mut); border-radius: 6px; font-size: 12px; padding: 0 2px; max-width: 100%; }
+  .est.proceso { border-color: #2563eb; color: #2563eb; } .est.espera { border-color: #b45309; color: #b45309; } .est.revision { border-color: #7c3aed; color: #7c3aed; }
+  .fila.h .t { text-decoration: line-through; color: var(--mut); }
+  .fila.h, .cab.h { grid-template-columns: 40px minmax(0, 1fr) 170px 130px 56px; }
+  @media (max-width: 720px) { .fila.h, .cab.h { grid-template-columns: 40px minmax(0, 1fr) 56px; } .fila.h > .h-fecha, .fila.h > .d-proy, .cab.h > div:nth-child(3), .cab.h > div:nth-child(4) { display: none !important; } }
+  /* ficha de detalle (panel derecho) */
+  #fondo-ficha { position: fixed; inset: 0; background: rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 40; }
+  #fondo-ficha.on { opacity: 1; pointer-events: auto; }
+  #ficha { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 94vw); background: var(--sup); border-left: 1px solid var(--borde); transform: translateX(102%); transition: transform .18s; z-index: 41; overflow-y: auto; }
+  #ficha.on { transform: none; }
+  .f-cab { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--borde); position: sticky; top: 0; background: var(--sup); }
+  .f-cab h2 { font-size: 15px; margin: 0; flex: 1; min-width: 0; }
+  .f-sec { padding: 12px 16px; border-bottom: 1px solid var(--borde); }
+  .f-sec h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); margin: 0 0 8px; }
+  .f-meta { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--mut); }
+  .f-notas { width: 100%; min-height: 90px; border: 1px solid var(--borde); border-radius: 8px; background: var(--sup2); color: var(--tx); padding: 8px 10px; font: inherit; font-size: 13.5px; resize: vertical; box-sizing: border-box; }
+  .st { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13.5px; }
+  .st input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--acento); flex: none; }
+  .st.hecha span { text-decoration: line-through; color: var(--mut); }
+  .st-form { display: flex; gap: 6px; margin-top: 8px; }
+  .st-form input { flex: 1; height: 30px; border: 1px solid var(--borde); background: var(--sup2); border-radius: 8px; padding: 0 10px; color: var(--tx); min-width: 0; }
   @media (max-width: 1000px) and (min-width: 721px) {
-    .fila, .cab { grid-template-columns: 40px minmax(0, 1fr) 84px 180px 40px; }
-    .fila > .d-sec, .cab > div:nth-child(5) { display: none !important; }
+    .fila, .cab { grid-template-columns: 40px minmax(0, 1fr) 84px 170px 40px; }
+    .fila > .d-sec, .fila > .d-estado, .cab > div:nth-child(5), .cab > div:nth-child(6) { display: none !important; }
   }
   @media (max-width: 720px) {
     main { padding: 10px 0 60px; }
@@ -53,8 +77,8 @@
     .fila > div:nth-child(1) { grid-area: c; align-self: start; padding-top: 6px; }
     .fila > div:nth-child(2) { grid-area: t; }
     .fila > div:nth-child(2) span.t { white-space: normal; }
-    .fila > .meta-m { grid-area: m; display: flex !important; gap: 12px; flex-wrap: wrap; }
-    .fila > .d-fecha, .fila > .d-proy, .fila > .d-sec { display: none !important; }
+    .fila > .meta-m { grid-area: m; display: flex !important; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .fila > .d-fecha, .fila > .d-proy, .fila > .d-sec, .fila > .d-estado { display: none !important; }
     .fila > .d-av { grid-area: a; align-self: start; }
     .fila.decide > .dec { grid-area: m; justify-content: flex-start; flex-wrap: wrap; }
     .fila.proy { grid-template-columns: 40px minmax(0,1fr) auto auto; grid-template-areas: none; }
@@ -80,6 +104,8 @@
   <div class="barra" id="barra"></div>
   <div class="tabla" id="tabla"></div>
 </main>
+<div id="fondo-ficha" onclick="cerrarFicha()"></div>
+<aside id="ficha"><div id="ficha-cuerpo"></div></aside>
 <script src="/variante/comun.js"></script>
 <script>
 let B = null;
@@ -97,6 +123,7 @@ function pestanas() {
     ['decide', 'Decide', B.bloqueados.length, B.bloqueados.length ? 'alerta' : ''],
     ['todas', 'Todas', B.tareas.length, ''],
     ['proyectos', 'Proyectos', B.proyectos.length, ''],
+    ['hechas', 'Hechas', (B.hechas || []).length, ''],
   ];
   $('#pest').innerHTML = P.map(([k, n, c, cls]) => `<button class="${ST.vista === k ? 'on' : ''}" onclick="ST.vista='${k}';guardar();pintar()">${n}<span class="n ${cls}">${c}</span></button>`).join('');
 }
@@ -111,19 +138,23 @@ function barra() {
     ${ST.vista === 'todas' ? `<label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>` : ''}`;
 }
 
+const ESTADOS_UI = ['Sin empezar', 'En proceso', 'En espera', 'En revisión'];
+const estSel = (t, cls = '') => `<select class="est ${{ 'En proceso': 'proceso', 'En espera': 'espera', 'En revisión': 'revision' }[t.estado] || ''} ${cls}" onchange="cambiaEstado('${t.gid}', this.value)" title="Estado: se guarda como etiqueta en Asana">${ESTADOS_UI.map((e) => `<option ${t.estado === e ? 'selected' : ''}>${e}</option>`).join('')}</select>`;
 function fila(t) {
   const foco = B.top3.includes(t.gid) ? '<span class="foco">FOCO</span>' : '';
+  const subs = t.num_subtasks ? `<a class="subn" title="Subtareas: abre la ficha" onclick="abrirFicha('${t.gid}')">☰ ${t.num_completed_subtasks}/${t.num_subtasks}</a>` : '';
   return `<div class="fila">
     <div><button class="chk" title="Marcar como hecha" onclick="hecha('${t.gid}', this)"></button></div>
-    <div class="tit">${foco}<span class="t" title="${esc(t.nombre)}">${esc(t.nombre)}</span><a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a></div>
+    <div class="tit">${foco}<span class="t linkt" title="Abrir ficha" onclick="abrirFicha('${t.gid}')">${esc(t.nombre)}</span>${subs}<a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a></div>
     <div class="d-fecha">${fechaChip(t)}</div>
     <div class="d-proy">${chipProy(t.proyecto)}</div>
     <div class="d-sec sec" title="${esc(t.seccion)}">${esc(t.seccion || '—')}</div>
+    <div class="d-estado">${estSel(t)}</div>
     <div class="d-av">${avatar(t.asignado)}</div>
-    <div class="meta-m">${fechaChip(t)} ${chipProy(t.proyecto)}</div>
+    <div class="meta-m">${fechaChip(t)} ${chipProy(t.proyecto)} ${estSel(t)}</div>
   </div>`;
 }
-const CAB = `<div class="cab"><div></div><div>Nombre de la tarea</div><div>Fecha</div><div>Proyecto</div><div>Sección</div><div></div></div>`;
+const CAB = `<div class="cab"><div></div><div>Nombre de la tarea</div><div>Fecha</div><div>Proyecto</div><div>Sección</div><div>Estado</div><div></div></div>`;
 
 function grupos(lista) {
   const by = ST.agrupar;
@@ -156,6 +187,16 @@ function pintarTabla() {
         <div class="d-fecha">${fechaChip(t)}</div><div class="d-proy">${chipProy(t.proyecto)}</div>
         <div class="dec"><button class="bt pri" onclick="decide('${t.gid}','aprobado')">Aprobar</button><button class="bt" onclick="decide('${t.gid}','cambios')">Cambios</button><button class="bt" onclick="decide('${t.gid}','rechazado')">Rechazar</button></div>
       </div>`).join('') : '<div class="vacio-txt" style="padding:20px">Nada esperando tu decisión.</div>');
+  } else if (ST.vista === 'hechas') {
+    const h = filtra(B.hechas || []);
+    html = `<div class="cab h"><div></div><div>Tarea</div><div>Proyecto</div><div>Hecha</div><div title="Devolver a pendientes">↺</div></div>`
+      + (h.length ? h.map((x) => `<div class="fila h">
+        <div></div>
+        <div class="tit"><span class="t" title="${esc(x.nombre)}">${esc(x.nombre)}</span><a class="ir" href="${enlaceAsana(x)}" target="_blank" rel="noopener" style="opacity:.7">↗</a></div>
+        <div class="d-proy h-fecha">${chipProy(x.proyecto)}</div>
+        <div class="sec">${x.completed_at ? haceCuanto(x.completed_at) : '—'}</div>
+        <div><button class="bt" title="Devolver a pendientes" onclick="deshecha('${x.gid}')">↺</button></div>
+      </div>`).join('') : '<div class="vacio-txt" style="padding:20px">Nada hecho todavía.</div>');
   } else if (ST.vista === 'proyectos') {
     html = `<div class="cab proy"><div></div><div>Proyecto</div><div style="text-align:right">Abiertas</div><div style="text-align:right">Vencidas</div><div></div></div>`
       + B.proyectos.map((p) => `<div class="fila proy" onclick="ST.vista='todas';ST.soloMias=false;ST.q='${esc(p.nombre).replace(/'/g, "\\'")}';ST.agrupar='seccion';guardar();pintar()">
@@ -180,6 +221,49 @@ async function decide(gid, d) {
   let nota = ''; if (d === 'cambios') { nota = prompt('¿Qué cambios?') || ''; if (!nota) return; }
   try { await decidirTarea(gid, d, nota); cargar(); } catch (e) { toast('Error: ' + e.message); }
 }
+async function cambiaEstado(gid, val) {
+  try { await api(`/api/tarea/${gid}/estado`, { method: 'POST', body: JSON.stringify({ estado: val }) }); toast('Estado: ' + val); }
+  catch (e) { toast('Error: ' + e.message); }
+  await cargar(); if (FICHA === gid) await pintarFicha();
+}
+async function deshecha(gid) {
+  try { await api(`/api/tarea/${gid}/completar`, { method: 'POST', body: JSON.stringify({ completed: false }) }); toast('Devuelta a pendientes'); await cargar(); }
+  catch (e) { toast('Error: ' + e.message); }
+}
+// ---- ficha de detalle ----
+let FICHA = null;
+async function abrirFicha(gid) {
+  FICHA = gid; $('#fondo-ficha').classList.add('on'); $('#ficha').classList.add('on');
+  await pintarFicha();
+}
+function cerrarFicha() { FICHA = null; $('#fondo-ficha').classList.remove('on'); $('#ficha').classList.remove('on'); }
+async function pintarFicha() {
+  if (!FICHA) return;
+  const d = await api(`/api/tarea/${FICHA}/detalle`);
+  const t = d.tarea;
+  $('#ficha-cuerpo').innerHTML = `
+    <div class="f-cab"><h2>${esc(t.nombre)}</h2><a class="ic" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a><button class="ic" onclick="cerrarFicha()" title="Cerrar">✕</button></div>
+    <div class="f-sec f-meta">${chipProy(t.proyecto)} ${fechaChip({ due: t.due, vencida: !!t.due && t.due < new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }) })} ${avatar(t.asignado)} <span class="sec">${esc(t.seccion || '—')}</span></div>
+    <div class="f-sec"><h3>Estado</h3>${estSel(t)}</div>
+    <div class="f-sec"><h3>Notas</h3><textarea class="f-notas" id="f-notas" placeholder="Sin notas…">${esc(t.notas || '')}</textarea><div style="font-size:11px;color:var(--mut);margin-top:4px">se guarda al salir del campo</div></div>
+    <div class="f-sec"><h3>Subtareas (${d.subtasks.filter((s) => s.completed).length}/${d.subtasks.length})</h3>
+      ${d.subtasks.map((s) => `<div class="st ${s.completed ? 'hecha' : ''}"><input type="checkbox" ${s.completed ? 'checked' : ''} onchange="toggleSub('${s.gid}', ${!s.completed})"><span>${esc(s.nombre)}</span></div>`).join('') || '<div class="sec">Ninguna todavía.</div>'}
+      <div class="st-form"><input id="st-nombre" placeholder="Nueva subtarea…" onkeydown="if (event.key === 'Enter') addSub()"><button class="bt pri" onclick="addSub()">Añadir</button></div>
+    </div>`;
+  $('#f-notas').addEventListener('blur', guardarNotas); guardarNotas._v = t.notas || '';
+}
+async function guardarNotas(e) {
+  const v = e.target.value; if (v === (guardarNotas._v ?? '')) return; guardarNotas._v = v;
+  try { await api(`/api/tarea/${FICHA}/notas`, { method: 'POST', body: JSON.stringify({ notas: v }) }); toast('Notas guardadas'); } catch (err) { toast('Error: ' + err.message); }
+}
+async function toggleSub(gid, val) {
+  try { await api(`/api/tarea/${gid}/completar`, { method: 'POST', body: JSON.stringify({ completed: val }) }); await pintarFicha(); await cargar(); } catch (e) { toast('Error: ' + e.message); }
+}
+async function addSub() {
+  const i = $('#st-nombre'); if (!i.value.trim()) return;
+  try { await api(`/api/tarea/${FICHA}/subtarea`, { method: 'POST', body: JSON.stringify({ nombre: i.value }) }); i.value = ''; await pintarFicha(); } catch (e) { toast('Error: ' + e.message); }
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && FICHA) cerrarFicha(); });
 cargar().catch((e) => toast('No carga: ' + e.message));
 setInterval(() => { if (document.visibilityState === 'visible') cargar().catch(() => {}); }, 60000);
 </script>
