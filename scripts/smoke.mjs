@@ -154,6 +154,38 @@ try {
   b = await get('http://localhost:8881/api/board');
   check('deshecha vuelve a abiertas', !b.hechas.some((h) => h.gid === g1) && b.tareas.some((t) => t.gid === g1));
 
+  // ---- crear tareas (Asana gratis sí lo permite; dependencias y custom fields no) ----
+  const nueva = await post('http://localhost:8881/api/tareas', { nombre: 'smoke: crear desde API', proyecto: 'Empresa', due: '2026-12-28' });
+  check('crear tarea devuelve gid', !!nueva.gid, JSON.stringify(nueva));
+  b = await get('http://localhost:8881/api/board');
+  check('tarea nueva entra en el espejo con su fecha', b.tareas.some((t) => t.gid === nueva.gid && t.due === '2026-12-28'), JSON.stringify(nueva));
+  const rN = await fetch('http://localhost:8881/api/tareas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"nombre":"  ","proyecto":"Empresa"}' });
+  check('crear sin título -> 400', rN.status === 400, String(rN.status));
+  const rP = await fetch('http://localhost:8881/api/tareas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"nombre":"x","proyecto":"Inventado"}' });
+  check('proyecto no conocido -> 400', rP.status === 400, String(rP.status));
+
+  // ---- dependencias: campo propio de Cuartel (la API de Asana no las trae en plan gratis) ----
+  const t1 = nueva.gid;
+  const t2 = b.tareas.find((t) => t.gid !== t1)?.gid;
+  await post(`http://localhost:8881/api/tarea/${t1}/dependencias`, { depende: [t2] });
+  b = await get('http://localhost:8881/api/board');
+  check('tarea queda bloqueada por dependencia', b.tareas.find((t) => t.gid === t1)?.bloqueada === true);
+  const detD = await get(`http://localhost:8881/api/tarea/${t1}/detalle`);
+  check('detalle lista bloquea_por', (detD.dependencias?.bloquea_por || []).some((x) => x.gid === t2), JSON.stringify(detD.dependencias));
+  const detD2 = await get(`http://localhost:8881/api/tarea/${t2}/detalle`);
+  check('al otro lado le ve bloquea', (detD2.dependencias?.bloquea || []).some((x) => x.gid === t1));
+  const rCyc = await fetch(`http://localhost:8881/api/tarea/${t2}/dependencias`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ depende: [t1] }) });
+  check('ciclo de dependencias -> 400', rCyc.status === 400, String(rCyc.status));
+  const rDep = await fetch(`http://localhost:8881/api/tarea/${t1}/dependencias`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"depende":["noexiste-9"]}' });
+  check('dependencia fuera del espejo -> 400', rDep.status === 400, String(rDep.status));
+  await post(`http://localhost:8881/api/tarea/${t2}/completar`, { completed: true });
+  b = await get('http://localhost:8881/api/board');
+  check('completada la dependencia deja de estar bloqueada', b.tareas.find((t) => t.gid === t1)?.bloqueada === false);
+  await post(`http://localhost:8881/api/tarea/${t1}/dependencias`, { depende: [] });
+  b = await get('http://localhost:8881/api/board');
+  check('quitar dependencias limpia la tabla', !(b.dependencias || []).some((d) => d[0] === t1));
+  await post(`http://localhost:8881/api/tarea/${t2}/completar`, { completed: false });
+
   // variantes de vista: se sirven y llaman al mismo /api/board
   const va = await fetch('http://localhost:8881/variante/a');
   const vaTxt = await va.text();

@@ -153,6 +153,14 @@ export function demoFuente() {
       const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada');
       return (t.stories || []).map((s, i) => ({ gid: `story-${gid}-${i}`, text: s.text, created_at: s.created_at, created_by: s.created_by || store.usuario }));
     },
+    async createTask({ nombre, proyecto_gid, due, seccion }) {
+      const p = proy(proyecto_gid); if (!p) throw new Error('proyecto no encontrado');
+      const secs = store.sections[proyecto_gid] ?? [];
+      const s = seccion ? secs.find((x) => x.name === seccion) : secs[0];
+      if (seccion && !s) throw new Error(`sección «${seccion}» no existe en el proyecto`);
+      const t = { gid: `t-${++n}`, name: nombre, completed: false, due_on: due || null, assignee: store.usuario, notes: '', tags: [], memberships: [{ project: { gid: proyecto_gid }, section: { gid: s?.gid } }] };
+      store.tasks.push(t); return t;
+    },
     async moveSection(gid, pgid, seccionNombre) {
       const t = store.tasks.find((x) => x.gid === gid); if (!t) throw new Error('tarea no encontrada');
       const s = (store.sections[pgid] ?? []).find((x) => x.name === seccionNombre);

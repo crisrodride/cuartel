@@ -89,6 +89,15 @@ function asanaFuente({ token, base, workspace }) {
     async subtasks(gid) { const j = await req(base, token, 'GET', `/tasks/${gid}/subtasks?opt_fields=gid,name,completed,due_on,assignee.name&per_page=100`); return j.data; },
     async addSubtask(gid, nombre) { const j = await req(base, token, 'POST', `/tasks/${gid}/subtasks`, { data: { name: nombre } }); return j.data; },
     async addStory(gid, texto) { await req(base, token, 'POST', `/tasks/${gid}/stories`, { data: { text: texto } }); return { ok: true }; },
+    // crear tareas sí funciona en plan gratis (lo que no hay son dependencias ni custom fields)
+    async createTask({ nombre, proyecto_gid, due, asignado, seccion }) {
+      const data = { name: nombre, projects: [proyecto_gid] };
+      if (due) data.due_on = due;
+      data.assignee = asignado || (await this.me().then((u) => u.gid).catch(() => undefined)) || undefined;
+      const j = await req(base, token, 'POST', '/tasks', { data });
+      if (seccion) await this.moveSection(j.data.gid, proyecto_gid, seccion);
+      return j.data;
+    },
     // comentarios tipo Asana: el filtro type=comment deja fuera los eventos del registro
     async stories(gid) { const j = await req(base, token, 'GET', `/tasks/${gid}/stories?type=comment&opt_fields=gid,text,created_at,created_by.name&per_page=50`); return j.data; },
     // PUT memberships reemplaza las membresías: conservamos las de otros proyectos y cambiamos la sección de este

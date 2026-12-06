@@ -62,6 +62,17 @@
   #fondo-ficha.on { opacity: 1; pointer-events: auto; }
   #ficha { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 94vw); background: var(--sup); border-left: 1px solid var(--borde); box-shadow: -12px 0 32px rgba(15,23,42,.16); transform: translateX(102%); transition: transform .18s; z-index: 41; overflow-y: auto; }
   #ficha.on { transform: none; }
+  /* modal de nueva tarea */
+  #modal-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 50; }
+  #modal-fondo.on { opacity: 1; pointer-events: auto; }
+  #modal { position: fixed; top: 12vh; left: 50%; transform: translate(-50%, -8px) scale(.98); width: min(440px, 92vw); background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; box-shadow: var(--blando, 0 18px 48px rgba(15,23,42,.22)); padding: 18px; z-index: 51; opacity: 0; pointer-events: none; transition: .15s; }
+  #modal.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); }
+  #modal h3 { margin: 0 0 12px; font-size: 16px; }
+  #modal label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); margin-bottom: 10px; }
+  #modal input, #modal select { display: block; width: 100%; margin-top: 4px; font-size: 14px; }
+  #modal .pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .cand { font-size: 11px; margin-right: 3px; opacity: .75; }
+  .dep { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
   .f-cab { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--blando); position: sticky; top: 0; background: var(--sup); }
   .f-cab h2 { font-size: 17px; font-weight: 650; line-height: 1.3; letter-spacing: -.01em; margin: 0; flex: 1; min-width: 0; }
   .f-sec { padding: 12px 16px; border-bottom: 1px solid var(--borde); }
@@ -147,6 +158,7 @@
     <button class="ic" onclick="sincronizarAhora().then(cargar).catch(e=>toast('Sync falló: '+e.message))" title="Sincronizar con Asana">⟳</button>
     <button class="ic" onclick="cambiarTema()" title="Claro / oscuro">◐</button>
     <button class="ic" id="avisos" onclick="activarAvisos()" title="Avisos push en este dispositivo">🔔</button>
+    <button class="bt pri" id="btn-nueva" onclick="abrirNueva()" title="Nueva tarea (tecla n)" style="display:none">+ Tarea</button>
     <a class="ic" href="/variante/b" title="Ver variante B" style="text-decoration:none;color:inherit">B</a>
   </div>
   <div class="pest" id="pest"></div>
@@ -157,6 +169,15 @@
 </main>
 <div id="fondo-ficha" onclick="cerrarFicha()"></div>
 <aside id="ficha"><div id="ficha-cuerpo"></div></aside>
+<div id="modal-fondo" onclick="cerrarNueva()"></div>
+<div id="modal">
+  <h3>Nueva tarea</h3>
+  <label>Título<input id="n-nombre" placeholder="¿Qué hay que hacer?" onkeydown="if (event.key === 'Enter') crearNueva()"></label>
+  <label>Proyecto<select id="n-proy"></select></label>
+  <label>Sección (opcional)<input id="n-secc" list="n-secc-list" placeholder="Sin sección"><datalist id="n-secc-list"></datalist></label>
+  <label>Fecha<input type="date" id="n-fecha"></label>
+  <div class="pie"><button class="bt" onclick="cerrarNueva()">Cancelar</button><button class="bt pri" id="n-ok" onclick="crearNueva()">Crear tarea</button></div>
+</div>
 <script src="/variante/comun.js"></script>
 <script>
 let B = null;
@@ -202,10 +223,11 @@ const ESTADOS_UI = ['Sin empezar', 'En proceso', 'En espera', 'En revisión'];
 const estSel = (t, cls = '') => `<select class="est ${{ 'En proceso': 'proceso', 'En espera': 'espera', 'En revisión': 'revision' }[t.estado] || ''} ${cls}" onchange="cambiaEstado('${t.gid}', this.value)" title="Estado: se guarda como etiqueta en Asana">${ESTADOS_UI.map((e) => `<option ${t.estado === e ? 'selected' : ''}>${e}</option>`).join('')}</select>`;
 function fila(t) {
   const foco = B.top3.includes(t.gid) ? '<span class="foco">FOCO</span>' : '';
+  const cand = t.bloqueada ? '<span class="cand" title="Bloqueada: depende de otra tarea sin terminar">🔒</span>' : '';
   const subs = t.num_subtasks ? `<a class="subn" title="Subtareas: abre la ficha" onclick="abrirFicha('${t.gid}')">☰ ${t.num_completed_subtasks}/${t.num_subtasks}</a>` : '';
   return `<div class="fila" data-gid="${t.gid}">
     <div><button class="chk" title="Marcar como hecha" onclick="hecha('${t.gid}', this)"></button></div>
-    <div class="tit">${foco}<span class="t linkt" title="Abrir ficha" onclick="abrirFicha('${t.gid}')">${esc(t.nombre)}</span>${subs}<a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a></div>
+    <div class="tit">${foco}<span class="t linkt" title="Abrir ficha" onclick="abrirFicha('${t.gid}')">${cand}${esc(t.nombre)}</span>${subs}<a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a></div>
     <div class="d-fecha">${fechaChip(t)}</div>
     <div class="d-proy">${chipProy(t.proyecto)}</div>
     <div class="d-sec sec" title="${esc(t.seccion)}">${esc(t.seccion || '—')}</div>
@@ -305,6 +327,7 @@ function pintarTabla() {
 }
 function pintar() {
   $('#estado').textContent = (B.modo === 'demo' ? 'DEMO · ' : '') + 'Asana ' + haceCuanto(B.synced_at);
+  const bn = $('#btn-nueva'); if (bn) bn.style.display = B.usuario && B.usuario.admin ? '' : 'none';
   pestanas(); barra(); pintarTabla();
 }
 async function hecha(gid, el) {
@@ -325,7 +348,7 @@ async function deshecha(gid) {
   catch (e) { toast('Error: ' + e.message); }
 }
 // ---- ficha de detalle ----
-let FICHA = null; let RESP = [];
+let FICHA = null; let RESP = []; let DEPS = [];
 async function abrirFicha(gid) {
   FICHA = gid; $('#fondo-ficha').classList.add('on'); $('#ficha').classList.add('on');
   await pintarFicha();
@@ -336,6 +359,7 @@ async function pintarFicha() {
   const d = await api(`/api/tarea/${FICHA}/detalle`);
   const t = d.tarea;
   RESP = parseResp(t);
+  DEPS = (d.dependencias?.bloquea_por || []).map((x) => ({ gid: x.gid, nombre: x.nombre || '(fuera del espejo)', completada: !!x.completed }));
   const coms = d.comentarios || [];
   $('#ficha-cuerpo').innerHTML = `
     <div class="f-cab"><h2>${esc(t.nombre)}</h2><a class="ic" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a><button class="ic" onclick="cerrarFicha()" title="Cerrar">✕</button></div>
@@ -343,6 +367,11 @@ async function pintarFicha() {
     <div class="f-sec"><h3>Estado</h3>${estSel(t)}</div>
     <div class="f-sec"><h3>Fecha de vencimiento</h3>
       <div class="f-fecha"><input type="date" id="f-fecha" value="${t.due || ''}" onchange="cambiaFecha(this.value)"><button class="bt" onclick="cambiaFecha('')">Sin fecha</button>${t.due ? fechaChip(t) : ''}</div>
+    </div>
+    <div class="f-sec"><h3>Dependencias · Cuartel</h3>
+      <div class="rchips">${DEPS.length ? DEPS.map((x) => `<span class="rchip" title="${x.completada ? 'Terminada: ya no bloquea' : 'Bloquea hasta terminarla'}">${x.completada ? '✅' : '🔒'}<span class="linkt" style="cursor:pointer" onclick="irDep('${x.gid}')">${esc(x.nombre)}</span><button title="Quitar dependencia" onclick="quitarDep('${x.gid}')">✕</button></span>`).join('') : '<span class="sec">Sin dependencias. Esta tarea irá 🔒 hasta que se terminen las que pongas aquí.</span>'}</div>
+      ${(d.dependencias?.bloquea || []).length ? `<div style="font-size:11px;color:var(--mut);margin-top:6px">Bloquea a: ${d.dependencias.bloquea.map((x) => `<span class="linkt" style="cursor:pointer" onclick="irDep('${x.gid}')">${esc(x.nombre)}</span>`).join(', ')}</div>` : ''}
+      <div class="radd"><input id="f-dep" list="f-dep-list" placeholder="Depende de… (busca por título)" onkeydown="if (event.key === 'Enter') addDep()"><datalist id="f-dep-list">${depOptions()}</datalist><button class="bt pri" onclick="addDep()">Añadir</button></div>
     </div>
     <div class="f-sec"><h3>Responsables · Cuartel</h3>
       <div class="rchips">${RESP.map((n) => `<span class="rchip">${avatar(n)}${esc(n)}<button title="Quitar" onclick="quitarResp('${esc(n).replace(/'/g, '&#39;')}')">✕</button></span>`).join('') || '<span class="sec">Sin responsables. Aquí va «quién más responde», aparte del asignado de Asana.</span>'}</div>
@@ -369,6 +398,44 @@ async function guardaResp(arr) {
 }
 const quitarResp = (n) => guardaResp(RESP.filter((x) => x !== n));
 function addResp() { const i = $('#f-resp'); const v = i.value.trim(); if (!v) return; if (RESP.includes(v)) return toast('Ya está'); guardaResp([...RESP, v]); }
+// ---- dependencias (campo propio de Cuartel: la API de Asana no las trae en plan gratis) ----
+const depOptions = () => B.tareas.filter((t) => t.gid !== FICHA && !DEPS.some((x) => x.gid === t.gid)).slice(0, 400)
+  .map((t) => `<option value="${esc(t.nombre)}">${esc(t.proyecto || '')}</option>`).join('');
+async function guardaDeps(arr) {
+  try { await api(`/api/tarea/${FICHA}/dependencias`, { method: 'POST', body: JSON.stringify({ depende: arr }) }); await pintarFicha(); await cargar(); }
+  catch (e) { toast('Error: ' + e.message); }
+}
+const quitarDep = (gid) => guardaDeps(DEPS.filter((x) => x.gid !== gid).map((x) => x.gid));
+function addDep() {
+  const i = $('#f-dep'); const v = i.value.trim(); if (!v) return;
+  const low = v.toLowerCase();
+  const libres = B.tareas.filter((t) => t.gid !== FICHA && !DEPS.some((x) => x.gid === t.gid));
+  const c = libres.find((t) => t.nombre.toLowerCase() === low) || libres.find((t) => t.nombre.toLowerCase().includes(low));
+  if (!c) return toast('Ninguna tarea encaja con ese título');
+  guardaDeps([...DEPS.map((x) => x.gid), c.gid]);
+}
+function irDep(gid) { if (B.tareas.some((t) => t.gid === gid)) abrirFicha(gid); else toast('Esa tarea ya no está en el espejo'); }
+// ---- crear tareas (Asana gratis sí lo permite, a diferencia de dependencias y custom fields) ----
+function abrirNueva() {
+  if (!B || !B.usuario || !B.usuario.admin) return toast('Solo el admin crea tareas (el token de Asana es suyo)');
+  const proys = [...new Set([...(B.proyectos || []).map((p) => p.nombre), ...B.tareas.map((t) => t.proyecto)].filter(Boolean))];
+  $('#n-proy').innerHTML = proys.map((p) => `<option>${esc(p)}</option>`).join('');
+  $('#n-secc-list').innerHTML = [...new Set(B.tareas.map((t) => t.seccion).filter(Boolean))].map((s) => `<option value="${esc(s)}"></option>`).join('');
+  $('#n-nombre').value = ''; $('#n-secc').value = ''; $('#n-fecha').value = '';
+  $('#modal-fondo').classList.add('on'); $('#modal').classList.add('on');
+  setTimeout(() => $('#n-nombre').focus(), 60);
+}
+function cerrarNueva() { $('#modal-fondo').classList.remove('on'); $('#modal').classList.remove('on'); }
+async function crearNueva() {
+  const nombre = $('#n-nombre').value.trim();
+  if (!nombre) { toast('Ponle un título'); $('#n-nombre').focus(); return; }
+  const btn = $('#n-ok'); btn.disabled = true;
+  try {
+    await api('/api/tareas', { method: 'POST', body: JSON.stringify({ nombre, proyecto: $('#n-proy').value, seccion: $('#n-secc').value.trim() || null, due: $('#n-fecha').value || null }) });
+    cerrarNueva(); toast('Tarea creada: ' + nombre); await cargar();
+  } catch (e) { toast('Error: ' + e.message); btn.disabled = false; return; }
+  btn.disabled = false;
+}
 async function addComentario() {
   const i = $('#f-com'); const v = i.value.trim(); if (!v) return;
   try { await api(`/api/tarea/${FICHA}/comentarios`, { method: 'POST', body: JSON.stringify({ texto: v }) }); await pintarFicha(); } catch (e) { toast('Error: ' + e.message); }
@@ -386,6 +453,7 @@ async function addSub() {
 }
 // atajos de teclado: / buscar · j/k mover · Enter ficha · s sincronizar · Esc cerrar
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('#modal')?.classList.contains('on')) { cerrarNueva(); return; }
   if (e.key === 'Escape' && FICHA) { cerrarFicha(); return; }
   const el = e.target;
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
@@ -395,6 +463,7 @@ document.addEventListener('keydown', (e) => {
   if (FICHA || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === '/') { const s = $('#barra input[type=search]'); if (s) { e.preventDefault(); s.focus(); s.select(); } return; }
   if (e.key === 's') { e.preventDefault(); sincronizarAhora().then(cargar).catch((err) => toast('Sync falló: ' + err.message)); return; }
+  if (e.key === 'n') { e.preventDefault(); abrirNueva(); return; }
   if (e.key === 'j' || e.key === 'k') { e.preventDefault(); moverSel(e.key === 'j' ? 1 : -1); return; }
   if (e.key === 'Enter') { const s = $('.fila.sel'); if (s) abrirFicha(s.dataset.gid); }
 });

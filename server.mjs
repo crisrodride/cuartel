@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS objetivos (
 );
 CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT);
 CREATE TABLE IF NOT EXISTS suscripciones (endpoint TEXT PRIMARY KEY, creado TEXT);
+CREATE TABLE IF NOT EXISTS dependencias (task_gid TEXT NOT NULL, dep_gid TEXT NOT NULL, PRIMARY KEY (task_gid, dep_gid));
 `);
 // migración ligera: SQLite no admite IF NOT EXISTS en ADD COLUMN; repetir es no-op
 for (const col of ['estado TEXT', 'num_subtasks INTEGER DEFAULT 0', 'num_completed_subtasks INTEGER DEFAULT 0', 'completed_at TEXT', 'responsables TEXT']) {
@@ -122,6 +123,8 @@ async function sync() {
     for (const g of vistos) insV.run(g);
     // el espejo es de UNA sola fuente: lo que Asana ya no trae (p.ej. proyecto archivado) se fuera
     borradas = db.prepare('DELETE FROM tareas WHERE gid NOT IN (SELECT gid FROM _vistos)').run().changes;
+    // y las dependencias locales de las que ya no existen, también
+    db.prepare('DELETE FROM dependencias WHERE task_gid NOT IN (SELECT gid FROM tareas) OR dep_gid NOT IN (SELECT gid FROM tareas)').run();
   }
   setMeta('synced_at', new Date().toISOString());
   setMeta('modo', fuente.modo);
@@ -204,7 +207,11 @@ const parseResp = (v) => { try { const a = JSON.parse(v || '[]'); return Array.i
 function board(usuario) {
   const u = usuario || ADMIN;
   const abiertas = db.prepare('SELECT * FROM tareas WHERE completed=0 ORDER BY CASE WHEN due IS NULL THEN 1 ELSE 0 END, due').all().filter((t) => visible(u, t));
-  const conBandera = abiertas.map((t) => ({ ...t, vencida: !!t.due && t.due < hoy(), mia: esAsignado(u, t) }));
+  // dependencias: campo propio de Cuartel (la API de Asana no las trae en plan gratis)
+  const paresDep = db.prepare('SELECT task_gid, dep_gid FROM dependencias').all();
+  const gidsAbiertos = new Set(abiertas.map((t) => t.gid));
+  const bloqueadas = new Set(paresDep.filter((d) => gidsAbiertos.has(d.task_gid) && gidsAbiertos.has(d.dep_gid)).map((d) => d.task_gid));
+  const conBandera = abiertas.map((t) => ({ ...t, vencida: !!t.due && t.due < hoy(), mia: esAsignado(u, t), bloqueada: bloqueadas.has(t.gid) }));
   const porSeccion = (proy, secc) => abiertas.filter((t) => esProyecto(t, proy) && (t.seccion === secc || (t.seccion || '').toLowerCase().includes((secc || '').toLowerCase())));
   // las secciones reales del proyecto Matriz tienen nombres con variantes/duplicados:
   // se clasifican por palabras clave, no por nombre exacto de config
@@ -237,6 +244,8 @@ function board(usuario) {
     // nunca la clave en el JSON: el navegador ya tiene la cookie
     modo: fuente.modo, usuario: { id: u.id, nombre: u.nombre, admin: !!u.admin, vista: u.vista }, quien: u.nombre, synced_at: getMeta('synced_at'),
     matriz, top3, bloqueados, proyectos, tareas: conBandera, hechas, responsables: sugResp,
+    dependencias: paresDep.map((d) => [d.task_gid, d.dep_gid]),
+    nombres_proyecto: db.prepare('SELECT DISTINCT proyecto FROM tareas ORDER BY proyecto').all().map((x) => x.proyecto),
     objetivos: { principal: objs.find((o) => o.principal) || null, hijos: objs.filter((o) => !o.principal) },
   };
 }
@@ -351,10 +360,14 @@ const server = await import('node:http').then(({ createServer }) => createServer
         fuente.subtasks(m[1]).catch(() => []),
         fuente.stories ? fuente.stories(m[1]).catch(() => []) : Promise.resolve([]),
       ]);
+      const depCols = 't.nombre, t.completed, t.proyecto, t.due';
+      const bloqueaPor = db.prepare(`SELECT d.dep_gid AS gid, ${depCols} FROM dependencias d LEFT JOIN tareas t ON t.gid = d.dep_gid WHERE d.task_gid = ?`).all(m[1]);
+      const bloqueaA = db.prepare(`SELECT d.task_gid AS gid, ${depCols} FROM dependencias d LEFT JOIN tareas t ON t.gid = d.task_gid WHERE d.dep_gid = ?`).all(m[1]);
       return send(res, 200, {
         tarea: { ...t, notas: d?.notes ?? t.notas ?? '' },
         subtasks: subs.map((s) => ({ gid: s.gid, nombre: s.name, completed: !!s.completed, due: s.due_on || null, asignado: s.assignee?.name || null })),
         comentarios: (sts || []).map((s) => ({ gid: s.gid, texto: s.text, cuando: s.created_at, quien: s.created_by?.name || null })),
+        dependencias: { bloquea_por: bloqueaPor, bloquea: bloqueaA },
       });
     }
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/subtarea$/)) && req.method === 'POST') {
@@ -389,6 +402,49 @@ const server = await import('node:http').then(({ createServer }) => createServer
       // el token de Asana es de Cristian: si comenta otro, su nombre va en el texto para no perder la autoría
       await fuente.addStory(m[1], q && !q.admin ? `${q.nombre}: ${t}` : t);
       return send(res, 200, { ok: true });
+    }
+    // dependencias (campo Cuartel): «depende de» como lista de gids; sustituye la anterior
+    if ((m = p.match(/^\/api\/tarea\/([^/]+)\/dependencias$/)) && req.method === 'POST') {
+      const { depende } = await cuerpo(req);
+      const gid = m[1];
+      if (!db.prepare('SELECT gid FROM tareas WHERE gid=?').get(gid)) return send(res, 404, { error: 'tarea no está en el espejo (sincroniza)' });
+      const arr = [...new Set((Array.isArray(depende) ? depende : []).map((x) => String(x).trim()).filter(Boolean))].filter((d) => d !== gid).slice(0, 12);
+      for (const d of arr) if (!db.prepare('SELECT 1 FROM tareas WHERE gid=?').get(d)) return send(res, 400, { error: `dependencia ${d} no está en el espejo (sincroniza)` });
+      // bucle: si subiendo desde las deps se llega otra vez a gid, no se cambia nada
+      const adj = new Map();
+      for (const x of db.prepare('SELECT task_gid a, dep_gid b FROM dependencias').all()) {
+        if (x.a === gid) continue;
+        if (!adj.has(x.a)) adj.set(x.a, []); adj.get(x.a).push(x.b);
+      }
+      adj.set(gid, arr);
+      const vistos = new Set(); const pila = [...arr];
+      while (pila.length) {
+        const x = pila.pop();
+        if (x === gid) return send(res, 400, { error: 'eso crearía un bucle de dependencias' });
+        if (vistos.has(x)) continue;
+        vistos.add(x);
+        for (const y of adj.get(x) || []) pila.push(y);
+      }
+      db.prepare('DELETE FROM dependencias WHERE task_gid=?').run(gid);
+      const insDep = db.prepare('INSERT OR IGNORE INTO dependencias (task_gid, dep_gid) VALUES (?,?)');
+      for (const d of arr) insDep.run(gid, d);
+      return send(res, 200, { ok: true, depende: arr });
+    }
+    // crear tarea nueva: sí existe en plan gratis (a diferencia de dependencias y custom fields)
+    if (p === '/api/tareas' && req.method === 'POST') {
+      const u2 = usuarioActual(req);
+      if (!u2?.admin) return send(res, 403, { error: 'solo el admin crea tareas (el token de Asana es suyo)' });
+      const { nombre, proyecto, seccion, due } = await cuerpo(req);
+      if (!nombre || !String(nombre).trim()) return send(res, 400, { error: 'nombre requerido' });
+      const fch = String(due ?? '').trim();
+      if (fch && !/^\d{4}-\d{2}-\d{2}$/.test(fch)) return send(res, 400, { error: 'fecha ha de ser AAAA-MM-DD' });
+      const proy = (await fuente.projects()).find((x) => String(x.name).toLowerCase() === String(proyecto || '').trim().toLowerCase());
+      if (!proy) return send(res, 400, { error: `proyecto no conocido (${proyecto || 'vacío'})` });
+      let nueva;
+      try { nueva = await fuente.createTask({ nombre: String(nombre).trim(), proyecto_gid: proy.gid, due: fch || null, seccion: String(seccion || '').trim() || null }); }
+      catch (e) { return send(res, 502, { error: 'Asana: ' + String(e?.message || e).slice(0, 160) }); }
+      await syncSegura().catch(() => {}); // la nueva entra en el espejo con su gid real
+      return send(res, 200, { ok: true, gid: nueva.gid, nombre: nueva.name });
     }
     // responsables (campo Cuartel): solo espejo local, Asana no lo soporta en plan gratis
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/responsables$/)) && req.method === 'POST') {

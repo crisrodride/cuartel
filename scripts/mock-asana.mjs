@@ -28,6 +28,10 @@ createServer(async (req, res) => {
     if (req.method === 'POST') return send(res, 200, { data: await f.addSubtask(m[1], body?.data?.name) });
   }
   if ((m = p.match(/^\/projects\/([^/]+)\/sections$/))) return send(res, 200, { data: await f.sections(m[1]) });
+  if (p === '/tasks' && req.method === 'POST') {
+    const t = await f.createTask({ nombre: body?.data?.name, proyecto_gid: body?.data?.projects?.[0], due: body?.data?.due_on, asignado: body?.data?.assignee, seccion: body?.data?.seccion });
+    return send(res, 201, { data: t });
+  }
   if ((m = p.match(/^\/projects\/([^/]+)\/tasks$/))) {
     const secs = await f.sections(m[1]);
     const porNombre = Object.fromEntries(secs.map((s) => [s.gid, s.name]));

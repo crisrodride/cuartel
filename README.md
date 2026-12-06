@@ -94,6 +94,11 @@ server.mjs. Ojo: si el host se aprieta de verdad, a adj=0 el killer mira el tama
 gateway (2,3 GB) pesa más que los paneles (~200 MB); el problema de fondo es qué ocupa
 107 GB en el host, fuera de este contenedor.
 
+## Lote 07-dic — crear tareas + dependencias
+- **Crear tarea** (botón `+ Tarea` admin, tecla `n`, modal con título/proyecto/sección/fecha): `POST /api/tareas` → Asana sí permite crear en plan gratis. `asana.mjs.createTask` + mock + smoke.
+- **Dependencias** (campo propio de Cuartel, la API de Asana no las da en plan gratis): tabla SQLite `dependencias`, `POST /api/tarea/:gid/dependencias` (valida existencia, no self, sin ciclos DFS, máx 12). El board marca `bloqueada` 🔒 en la fila; la ficha lista dependencias y permite editarlas con buscador. Sobreviven a la sync (local) y se limpian solas si Asana borra la tarea.
+- Verificación: `node scripts/smoke.mjs` (añade 11 checks nuevos) + `node scripts/ui-nueva.mjs` (Chromium real: 12 checks de modal/tecla/candado/dependencias en ficha). Producción (8878) reiniciado y con las rutas nuevas vivas.
+
 ## Qué falta
 **Los pendientes vivos están en el vault**: `/workspace/buzon/enviado/2026-12-04-2245-constructor-pendientes-matriz.md`
 (vista y funciones → Claude Code desde el vault; infraestructura → Constructor). Brief completo
