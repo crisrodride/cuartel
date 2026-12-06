@@ -234,7 +234,8 @@ function board(usuario) {
   // hechas: últimas 100; completed_at existe desde ahora -> COALESCE con actualizado para las antiguas
   const hechas = db.prepare('SELECT gid,nombre,proyecto,proyecto_gid,due,completed_at,actualizado FROM tareas WHERE completed=1 ORDER BY COALESCE(completed_at, actualizado) DESC LIMIT 300').all().filter((t) => visible(u, t)).slice(0, 100);
   return {
-    modo: fuente.modo, usuario, quien: u.nombre, synced_at: getMeta('synced_at'),
+    // nunca la clave en el JSON: el navegador ya tiene la cookie
+    modo: fuente.modo, usuario: { id: u.id, nombre: u.nombre, admin: !!u.admin, vista: u.vista }, quien: u.nombre, synced_at: getMeta('synced_at'),
     matriz, top3, bloqueados, proyectos, tareas: conBandera, hechas, responsables: sugResp,
     objetivos: { principal: objs.find((o) => o.principal) || null, hijos: objs.filter((o) => !o.principal) },
   };
