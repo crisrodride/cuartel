@@ -39,6 +39,9 @@ CREATE TABLE IF NOT EXISTS suscripciones (endpoint TEXT PRIMARY KEY, creado TEXT
 for (const col of ['estado TEXT', 'num_subtasks INTEGER DEFAULT 0', 'num_completed_subtasks INTEGER DEFAULT 0', 'completed_at TEXT']) {
   try { db.exec(`ALTER TABLE tareas ADD COLUMN ${col}`); } catch {}
 }
+try { db.exec('ALTER TABLE suscripciones ADD COLUMN usuario TEXT'); } catch {}
+try { db.exec('ALTER TABLE suscripciones ADD COLUMN keys TEXT'); } catch {}
+
 // Estados del selector (4): «Hecho» NO es estado, es el tick completed de Asana.
 // El plan gratis no tiene Custom Fields (la API responde 402): el estado viaja en ETIQUETAS del workspace.
 // «Sin empezar» = tarea sin ninguna de estas etiquetas.
@@ -55,10 +58,12 @@ if (!vapid) {
   try { fs.chmodSync(VAPID_PATH, 0o600); } catch {}
 }
 webpush.setVapidDetails('mailto:constructor@dgx.local', vapid.publicKey, vapid.privateKey);
-async function notificar(title, body, url = '/', tag = 'matriz') {
-  const subs = db.prepare('SELECT endpoint FROM suscripciones').all();
+async function notificar(title, body, url = '/', tag = 'matriz', uid = null) {
+  const subs = uid
+    ? db.prepare('SELECT endpoint, keys FROM suscripciones WHERE usuario=? OR usuario IS NULL').all(uid)
+    : db.prepare('SELECT endpoint, keys FROM suscripciones').all();
   for (const s of subs) {
-    try { await webpush.sendNotification({ endpoint: s.endpoint }, JSON.stringify({ title, body, url, tag })); }
+    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys ? JSON.parse(s.keys) : undefined }, JSON.stringify({ title, body, url, tag })); }
     catch (e) { if ([404, 410].includes(e.statusCode)) db.prepare('DELETE FROM suscripciones WHERE endpoint=?').run(s.endpoint); }
   }
   return subs.length;
@@ -125,8 +130,18 @@ async function sync() {
   try {
     const n = db.prepare('SELECT COUNT(*) c FROM tareas WHERE completed=0 AND seccion=?').get(CFG.seccionBloqueados)?.c ?? 0;
     const antes = Number(getMeta('avisado_bloqueados') ?? n);
-    if (n > antes) await notificar('Te tocan ' + n + ' decisiones', 'Hay tareas bloqueadas esperando tu OK en el Cuartel.', '/', 'decide');
+    if (n > antes) await notificar('Te tocan ' + n + ' decisiones', 'Hay tareas bloqueadas esperando tu OK en el Cuartel.', '/', 'decide', ADMIN.id);
     setMeta('avisado_bloqueados', String(n));
+    // avisos a usuarios limitados (Erick): asignaciones nuevas suyas y vencidas suyas
+    for (const eu of USERS.filter((x) => x.vista === 'limitada')) {
+      const suyas = db.prepare('SELECT due, asignado, proyecto FROM tareas WHERE completed=0').all().filter((t) => visible(eu, t));
+      const asig = suyas.filter((t) => esAsignado(eu, t)).length;
+      const venc = suyas.filter((t) => t.due && t.due < hoy()).length;
+      if (asig > Number(getMeta('avis_asig_' + eu.id) ?? asig)) await notificar('Tareas nuevas para ti', 'Te han asignado trabajo nuevo en el Cuartel.', '/', 'asig', eu.id);
+      if (venc > 0 && venc > Number(getMeta('avis_venc_' + eu.id) ?? venc)) await notificar('Tienes ' + venc + ' tareas vencidas', 'Fechas pasadas que hay que cerrar.', '/', 'venc', eu.id);
+      setMeta('avis_asig_' + eu.id, String(asig));
+      setMeta('avis_venc_' + eu.id, String(venc));
+    }
   } catch {}
   return { total, borradas, modo: fuente.modo };
   } catch (e) {
@@ -140,11 +155,23 @@ const CRED = (() => { try { return fs.readFileSync(path.join(DATA, 'auth.txt'), 
 const CLAVE = CRED && CRED.includes(':') ? CRED.slice(CRED.indexOf(':') + 1) : CRED;
 const SECRET = createHash('sha256').update('matriz:' + (CRED || 'dev')).digest('hex').slice(0, 32);
 const NOAUTH = process.env.MATRIZ_NOAUTH === '1' || !CRED;
-const firm = (exp) => `${exp}.${createHmac('sha256', SECRET).update(String(exp)).digest('hex').slice(0, 24)}`;
+// Usuarios: data/usuarios.json [{id,nombre,clave,admin?,vista:'completa'|'limitada',asana:[],proyectos:[]}]
+// Si no existe el fichero, uno solo desde auth.txt (compatibilidad total).
+const USERS = (() => {
+  try { return JSON.parse(fs.readFileSync(path.join(DATA, 'usuarios.json'), 'utf8')); }
+  catch { return [{ id: ((CRED || 'carda').split(':')[0]) || 'carda', nombre: 'Cristian', clave: CLAVE || 'demo', admin: true, vista: 'completa', asana: ['Cristian'] }]; }
+})();
+const ADMIN = USERS.find((u) => u.admin) || USERS[0];
+const userPorId = (id) => USERS.find((x) => x.id === String(id || '').trim().toLowerCase()) || null;
+// cookie: uid.exp.hmac (sobre «uid.exp»); también acepta el formato viejo «exp.hmac» → admin, no se desloguea a nadie
+const firm = (uid, exp) => `${uid}.${exp}.${createHmac('sha256', SECRET).update(uid + '.' + exp).digest('hex').slice(0, 24)}`;
+const firmViejo = (exp) => `${exp}.${createHmac('sha256', SECRET).update(String(exp)).digest('hex').slice(0, 24)}`;
 const sesiona = (v) => {
-  if (!v || !v.includes('.')) return false;
-  const [exp, h] = v.split('.');
-  return Number(exp) > Date.now() && firm(Number(exp)) === v;
+  if (!v) return null;
+  const q = v.split('.');
+  if (q.length === 3) return Number(q[1]) > Date.now() && firm(q[0], Number(q[1])) === v ? q[0] : null;
+  if (q.length === 2) return Number(q[0]) > Date.now() && firmViejo(q[0]) === v ? ADMIN.id : null;
+  return null;
 };
 const cookieDe = (req) => (req.headers.cookie || '').split(';').map((s) => s.trim()).find((s) => s.startsWith('matriz='))?.slice(7);
 const basicOk = (req) => {
@@ -153,7 +180,12 @@ const basicOk = (req) => {
   const par = Buffer.from(h.slice(6), 'base64').toString('utf8');
   return par === CRED || par.slice(par.indexOf(':') + 1) === CLAVE;
 };
-const autenticado = (req) => NOAUTH || basicOk(req) || sesiona(cookieDe(req));
+const autenticado = (req) => NOAUTH || basicOk(req) || !!sesiona(cookieDe(req));
+const usuarioActual = (req) => userPorId(sesiona(cookieDe(req))) || (NOAUTH ? ADMIN : null);
+// Visibilidad: 'completa' lo ve todo; 'limitada' solo sus proyectos y lo asignado a sus alias de Asana
+const esProyecto = (t, cfg) => !!cfg && (t.proyecto === cfg || (t.proyecto || '').toLowerCase().includes(String(cfg).toLowerCase()));
+const esAsignado = (u, t) => (u.asana || []).some((n) => (t.asignado || '').toLowerCase().includes(String(n).toLowerCase()));
+const visible = (u, t) => u.vista !== 'limitada' || esAsignado(u, t) || (u.proyectos || []).some((p) => esProyecto(t, p));
 
 // ---------- helpers HTTP ----------
 const send = (res, code, body, type = 'application/json; charset=utf-8', extra = {}) => {
@@ -167,11 +199,10 @@ async function cuerpo(req) {
 
 // ---------- vista tablero ----------
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }); // UTC+4: no cambiar de día a las 04:00
-function board() {
-  const abiertas = db.prepare('SELECT * FROM tareas WHERE completed=0 ORDER BY CASE WHEN due IS NULL THEN 1 ELSE 0 END, due').all();
-  const conBandera = abiertas.map((t) => ({ ...t, vencida: !!t.due && t.due < hoy() }));
-  // emparejamiento tolerante: config puede traer nombre exacto o substring del proyecto real
-  const esProyecto = (t, cfg) => !!cfg && (t.proyecto === cfg || t.proyecto.toLowerCase().includes(cfg.toLowerCase()));
+function board(usuario) {
+  const u = usuario || ADMIN;
+  const abiertas = db.prepare('SELECT * FROM tareas WHERE completed=0 ORDER BY CASE WHEN due IS NULL THEN 1 ELSE 0 END, due').all().filter((t) => visible(u, t));
+  const conBandera = abiertas.map((t) => ({ ...t, vencida: !!t.due && t.due < hoy(), mia: esAsignado(u, t) }));
   const porSeccion = (proy, secc) => abiertas.filter((t) => esProyecto(t, proy) && (t.seccion === secc || (t.seccion || '').toLowerCase().includes((secc || '').toLowerCase())));
   // las secciones reales del proyecto Matriz tienen nombres con variantes/duplicados:
   // se clasifican por palabras clave, no por nombre exacto de config
@@ -198,9 +229,9 @@ function board() {
   });
   const objs = db.prepare('SELECT * FROM objetivos ORDER BY principal DESC, id').all();
   // hechas: últimas 100; completed_at existe desde ahora -> COALESCE con actualizado para las antiguas
-  const hechas = db.prepare('SELECT gid,nombre,proyecto,proyecto_gid,due,completed_at,actualizado FROM tareas WHERE completed=1 ORDER BY COALESCE(completed_at, actualizado) DESC LIMIT 100').all();
+  const hechas = db.prepare('SELECT gid,nombre,proyecto,proyecto_gid,due,completed_at,actualizado FROM tareas WHERE completed=1 ORDER BY COALESCE(completed_at, actualizado) DESC LIMIT 300').all().filter((t) => visible(u, t)).slice(0, 100);
   return {
-    modo: fuente.modo, usuario, synced_at: getMeta('synced_at'),
+    modo: fuente.modo, usuario, quien: u.nombre, synced_at: getMeta('synced_at'),
     matriz, top3, bloqueados, proyectos, tareas: conBandera, hechas,
     objetivos: { principal: objs.find((o) => o.principal) || null, hijos: objs.filter((o) => !o.principal) },
   };
@@ -217,19 +248,28 @@ const server = await import('node:http').then(({ createServer }) => createServer
 <title>Cuartel — acceso</title><body style="font:16px system-ui;display:grid;place-items:center;min-height:90vh;background:#0f1115;color:#eee">
 <form method=post action=/login style="display:grid;gap:12px;width:min(84vw,340px)">
 <h2 style="margin:0">⚓ Cuartel</h2>
-<input name=clave type=password placeholder="clave" autofocus style="min-height:44px;padding:8px;border-radius:8px;border:1px solid #333;background:#181b22;color:#eee">
+<input name=usuario placeholder="usuario" autofocus autocapitalize=none autocomplete=username style="min-height:44px;padding:8px;border-radius:8px;border:1px solid #333;background:#181b22;color:#eee">
+<input name=clave type=password placeholder="clave" style="min-height:44px;padding:8px;border-radius:8px;border:1px solid #333;background:#181b22;color:#eee">
 <button style="min-height:44px;border-radius:8px;border:0;background:#4f7cff;color:#fff;font-weight:600">Entrar</button>
 </form></body>`, 'text/html; charset=utf-8');
     }
     if (p === '/login' && req.method === 'POST') {
       const c = await cuerpo(req);
-      if (NOAUTH || c.clave === CLAVE) {
+      const u = userPorId(c.usuario) || (NOAUTH && !c.usuario ? ADMIN : null);
+      if (u && (NOAUTH || c.clave === u.clave)) {
         const exp = Date.now() + 30 * 864e5;
-        return send(res, 302, '', 'text/plain', { 'Set-Cookie': `matriz=${firm(exp)}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax`, Location: '/' });
+        return send(res, 302, '', 'text/plain', { 'Set-Cookie': `matriz=${firm(u.id, exp)}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax`, Location: '/' });
       }
       return send(res, 401, 'clave incorrecta — <a href=/login style="color:#8ab">probar de nuevo</a>', 'text/html; charset=utf-8');
     }
     if (p === '/salir') return send(res, 302, '', 'text/plain', { 'Set-Cookie': 'matriz=; Path=/; Max-Age=0', Location: '/login' });
+
+    // assets de la PWA SIN auth: el navegador los pide sin cookie y un 302 a /login rompía instalación y avisos
+    if (req.method === 'GET' && /^\/(manifest\.webmanifest|sw\.js|icon-\d+\.png)$/.test(p)) {
+      const tipo = p === '/sw.js' ? 'text/javascript; charset=utf-8'
+        : p.endsWith('.png') ? 'image/png' : 'application/manifest+json; charset=utf-8';
+      try { return send(res, 200, fs.readFileSync(path.join(HERE, p)), tipo, { 'Cache-Control': 'no-cache' }); } catch { return send(res, 404, { error: 'no existe ' + p }); }
+    }
 
     if (!autenticado(req)) {
       const quiereJson = p.startsWith('/api/');
@@ -240,11 +280,6 @@ const server = await import('node:http').then(({ createServer }) => createServer
     if (req.method === 'GET' && (p === '/' || p === '/antigua')) {
       const f = p === '/antigua' ? 'index.html' : path.join('variantes', 'a-tabla.html');
       return send(res, 200, fs.readFileSync(path.join(HERE, f)), 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
-    }
-    if (req.method === 'GET' && /^\/(manifest\.webmanifest|sw\.js|icon-\d+\.png)$/.test(p)) {
-      const tipo = p === '/sw.js' ? 'text/javascript; charset=utf-8'
-        : p.endsWith('.png') ? 'image/png' : 'application/manifest+json; charset=utf-8';
-      try { return send(res, 200, fs.readFileSync(path.join(HERE, p)), tipo); } catch { return send(res, 404, { error: 'no existe ' + p }); }
     }
     // variantes de vista (A tabla, B tablero) para elegir antes de rehacer index.html; mismo /api/board
     if (req.method === 'GET' && /^\/variante\/(a|b|comun\.css|comun\.js)$/.test(p)) {
@@ -264,16 +299,19 @@ const server = await import('node:http').then(({ createServer }) => createServer
     if (req.method === 'POST' && p === '/api/push/subscribe') {
       const s = await cuerpo(req);
       if (!s?.endpoint) return send(res, 400, { error: 'falta endpoint' });
-      db.prepare('INSERT INTO suscripciones (endpoint, creado) VALUES (?,?) ON CONFLICT(endpoint) DO UPDATE SET creado=excluded.creado').run(s.endpoint, new Date().toISOString());
-      const n = await notificar('Cuartel', 'Prueba de aviso: así te llegará cuando algo te necesite 🔔', '/', 'test');
-      return send(res, 200, { ok: true, suscriptores: n });
+      const uid = usuarioActual(req)?.id || ADMIN.id;
+      db.prepare('INSERT INTO suscripciones (endpoint, creado, usuario, keys) VALUES (?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET creado=excluded.creado, usuario=excluded.usuario, keys=excluded.keys').run(s.endpoint, new Date().toISOString(), uid, s.keys ? JSON.stringify(s.keys) : null);
+      // prueba solo al que se acaba de apuntar, no a todos los dispositivos
+      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify({ title: 'Cuartel', body: 'Prueba de aviso: así te llegará cuando algo te necesite 🔔', url: '/', tag: 'test' })); }
+      catch (e) { return send(res, 200, { ok: true, aviso_de_prueba: 'no llegó (' + (e.message || 'error') + ')', usuario: uid }); }
+      return send(res, 200, { ok: true, aviso_de_prueba: 'enviado', usuario: uid });
     }
     if (req.method === 'POST' && p === '/api/push/unsubscribe') {
       const s = await cuerpo(req);
       if (s?.endpoint) db.prepare('DELETE FROM suscripciones WHERE endpoint=?').run(s.endpoint);
       return send(res, 200, { ok: true });
     }
-    if (req.method === 'GET' && p === '/api/board') return send(res, 200, board());
+    if (req.method === 'GET' && p === '/api/board') return send(res, 200, board(usuarioActual(req) || ADMIN));
 
     let m;
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/completar$/)) && req.method === 'POST') {

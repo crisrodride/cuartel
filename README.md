@@ -19,6 +19,15 @@ Sin `data/token.txt` funciona en modo demo (fixtures con forma de Asana).
 Token real: Ajustes de Asana → API → «nuevo token», y se pega en la pestaña Objetivos
 o `POST /api/token`. `npm test` corre el E2E contra el mock (`scripts/mock-asana.mjs`).
 
+## Usuarios (06-dic)
+Login con usuario + clave en `data/usuarios.json` (600, no comiteado): `carda` (Cristian,
+admin, lo ve todo) y `erick` (vista `limitada`: solo sus proyectos —Agentes— y lo asignado
+a sus alias de Asana: `Erick`, `afloridoromero`). Cookie `uid.exp.hmac`; la cookie vieja
+`exp.hmac` sigue valiendo como admin (nadie se desloguea). Para añadir a alguien: un objeto
+más al JSON y `kill $(cat data/server.pid)` (el supervisor relanza). El push se guarda por
+usuario; los avisos de «te tocan decisiones» van al admin y los de asignaciones/vencidas a
+cada usuario limitado. La sección «Bloqueado por Cristian» sigue hardcodeada en config.
+
 ## Ronda CTO (04-dic) y fixes aplicados
 Feedback completo en `docs/feedback-cto.md`. Verificados y arreglados el mismo día:
 - P0-1: `/projects` pasa `workspace` si se define en config (con token real, poner ahí el GID del workspace).

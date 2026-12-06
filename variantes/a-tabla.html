@@ -12,6 +12,8 @@
 <style>
   main { max-width: 1180px; margin: 0 auto; padding: 14px 20px 60px; }
   #avisos.on { border-color: var(--acento); color: var(--acento); }
+  #avisos:not(.on) { animation: campanela 4s ease-in-out infinite; }
+  @keyframes campanela { 0%, 90%, 100% { transform: none; } 92% { transform: rotate(14deg); } 95% { transform: rotate(-12deg); } 97% { transform: rotate(6deg); } }
   .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
   .barra input[type=search] { flex: 1; min-width: 180px; height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 12px; }
   .barra select { height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 8px; }
@@ -94,7 +96,7 @@
 <body>
 <div class="top">
   <div class="top-1">
-    <h1>⚓ Cuartel</h1><span class="esp"></span>
+    <h1>⚓ Cuartel <span id="quien" style="font-size:12px;font-weight:500;opacity:.55"></span></h1><span class="esp"></span>
     <span class="estado" id="estado"></span>
     <button class="ic" onclick="sincronizarAhora().then(cargar).catch(e=>toast('Sync falló: '+e.message))" title="Sincronizar con Asana">⟳</button>
     <button class="ic" onclick="cambiarTema()" title="Claro / oscuro">◐</button>
@@ -115,10 +117,10 @@ let B = null;
 const ST = Object.assign({ vista: 'mis', q: '', agrupar: 'fecha', soloMias: true, cerrados: {} }, JSON.parse(localStorage.getItem('matriz-a') || '{}'));
 const guardar = () => localStorage.setItem('matriz-a', JSON.stringify(ST));
 
-async function cargar() { B = await api('/api/board'); pintar(); }
+async function cargar() { B = await api('/api/board'); if ($('#quien')) $('#quien').textContent = B.quien ? '· ' + B.quien : ''; pintar(); }
 
 function pestanas() {
-  const mias = B.tareas.filter((t) => t.asignado === B.usuario);
+  const mias = B.tareas.filter((t) => t.mia ?? t.asignado === B.usuario);
   const atras = mias.filter((t) => t.vencida).length;
   const P = [
     ['mis', 'Mis tareas', mias.length, atras ? 'alerta' : ''],
@@ -284,6 +286,8 @@ async function activarAvisos() {
   } catch (e) { toast('No pudo activarse: ' + e.message); }
 }
 if (localStorage.getItem('cuartel-push') === 'ok') $('#avisos').classList.add('on');
+// el SW se registra al cargar la página (sin esperar al clic): sin SW registrado Chrome no ofrece «Instalar app»
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 cargar().catch((e) => toast('No carga: ' + e.message));
 setInterval(() => { if (document.visibilityState === 'visible') cargar().catch(() => {}); }, 60000);
 </script>
