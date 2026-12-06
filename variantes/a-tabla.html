@@ -74,6 +74,10 @@
   .cand { font-size: 11px; margin-right: 3px; opacity: .75; }
   .dep { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
   .f-cab { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--blando); position: sticky; top: 0; background: var(--sup); }
+  .chips { display: inline-flex; gap: 4px; }
+  .chip-f { border: 1px solid var(--borde); background: var(--sup); color: var(--mut); font-size: 12px; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+  .chip-f:hover { border-color: var(--pri); color: var(--pri); }
+  .chip-f.on { background: var(--pri); border-color: var(--pri); color: #fff; }
   .f-cab h2 { font-size: 17px; font-weight: 650; line-height: 1.3; letter-spacing: -.01em; margin: 0; flex: 1; min-width: 0; }
   .f-sec { padding: 12px 16px; border-bottom: 1px solid var(--borde); }
   .f-sec h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); margin: 0 0 8px; }
@@ -181,7 +185,14 @@
 <script src="/variante/comun.js"></script>
 <script>
 let B = null;
-const ST = Object.assign({ vista: 'mis', q: '', agrupar: 'fecha', soloMias: true, cerrados: {} }, JSON.parse(localStorage.getItem('matriz-a') || '{}'));
+const ST = Object.assign({ vista: 'mis', q: '', agrupar: 'fecha', soloMias: true, cerrados: {}, filtro: 'todas' }, JSON.parse(localStorage.getItem('matriz-a') || '{}'));
+const FILTRO_OK = (t) => {
+  const h = hoyISO();
+  if (ST.filtro === 'vencidas') return !!t.due && t.due < h;
+  if (ST.filtro === 'hoy') return t.due === h;
+  if (ST.filtro === 'semana') return !!t.due && t.due >= h && t.due <= new Date(Date.now() + 7 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
+  return true;
+};
 const guardar = () => localStorage.setItem('matriz-a', JSON.stringify(ST));
 
 async function cargar() { B = await api('/api/board'); if ($('#quien')) $('#quien').textContent = B.quien ? '· ' + B.quien : ''; pintar(); }
@@ -213,8 +224,10 @@ function barra() {
   }
   const opts = ST.vista === 'matriz' ? [['cuadrante', 'Cuadrante']] : [['fecha', 'Fecha'], ['proyecto', 'Proyecto'], ['seccion', 'Sección'], ['nada', 'Sin agrupar']];
   if (!opts.some(([k]) => k === ST.agrupar)) ST.agrupar = opts[0][0];
+  const FCHIPS = [['todas', 'Todas'], ['vencidas', 'Vencidas'], ['hoy', 'Hoy'], ['semana', '7 días']];
   $('#barra').innerHTML = `
     <input type="search" placeholder="Buscar tareas…" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
+    <div class="chips">${FCHIPS.map(([k, n]) => `<button class="chip-f ${ST.filtro === k ? 'on' : ''}" onclick="ST.filtro='${k}';guardar();pintar()">${n}</button>`).join('')}</div>
     <select onchange="ST.agrupar=this.value;guardar();pintarTabla()" title="Agrupar por">${opts.map(([k, n]) => `<option value="${k}" ${ST.agrupar === k ? 'selected' : ''}>Agrupar: ${n}</option>`).join('')}</select>
     ${ST.vista === 'todas' ? `<label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>` : ''}`;
 }
@@ -289,7 +302,7 @@ function pintarCal() {
 }
 function pintarTabla() {
   const q = ST.q.trim().toLowerCase();
-  const filtra = (ts) => ts.filter((t) => !q || t.nombre.toLowerCase().includes(q) || (t.proyecto || '').toLowerCase().includes(q));
+  const filtra = (ts) => ts.filter((t) => (!q || t.nombre.toLowerCase().includes(q) || (t.proyecto || '').toLowerCase().includes(q)) && FILTRO_OK(t));
   let html = '';
   if (ST.vista === 'matriz') {
     html = CAB + B.matriz.map((c, i) => bloqueGrupo('q' + i, c.seccion, filtra(c.tareas), i === 0 ? 'venc' : '')).join('');
@@ -348,7 +361,7 @@ async function deshecha(gid) {
   catch (e) { toast('Error: ' + e.message); }
 }
 // ---- ficha de detalle ----
-let FICHA = null; let RESP = []; let DEPS = [];
+let FICHA = null; let FICHA_T = null; let RESP = []; let DEPS = [];
 async function abrirFicha(gid) {
   FICHA = gid; $('#fondo-ficha').classList.add('on'); $('#ficha').classList.add('on');
   await pintarFicha();
@@ -358,11 +371,12 @@ async function pintarFicha() {
   if (!FICHA) return;
   const d = await api(`/api/tarea/${FICHA}/detalle`);
   const t = d.tarea;
+  FICHA_T = t;
   RESP = parseResp(t);
   DEPS = (d.dependencias?.bloquea_por || []).map((x) => ({ gid: x.gid, nombre: x.nombre || '(fuera del espejo)', completada: !!x.completed }));
   const coms = d.comentarios || [];
   $('#ficha-cuerpo').innerHTML = `
-    <div class="f-cab"><h2>${esc(t.nombre)}</h2><a class="ic" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a><button class="ic" onclick="cerrarFicha()" title="Cerrar">✕</button></div>
+    <div class="f-cab"><h2>${esc(t.nombre)}</h2><button class="ic" onclick="duplicarFicha()" title="Duplicar en el mismo proyecto y sección">⧉</button><a class="ic" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a><button class="ic" onclick="cerrarFicha()" title="Cerrar">✕</button></div>
     <div class="f-sec f-meta">${chipProy(t.proyecto)} ${fechaChip({ due: t.due, vencida: !!t.due && t.due < new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }) })} ${avatar(t.asignado)} <span class="sec">${esc(t.seccion || '—')}</span></div>
     <div class="f-sec"><h3>Estado</h3>${estSel(t)}</div>
     <div class="f-sec"><h3>Fecha de vencimiento</h3>
@@ -388,6 +402,14 @@ async function pintarFicha() {
     </div>`;
   $('#f-notas').addEventListener('blur', guardarNotas); guardarNotas._v = t.notas || '';
   $('#f-com').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) addComentario(); });
+}
+async function duplicarFicha() {
+  if (!FICHA_T) return;
+  try {
+    const r = await api('/api/tareas', { method: 'POST', body: JSON.stringify({ nombre: FICHA_T.nombre + ' (copia)', proyecto: FICHA_T.proyecto, seccion: FICHA_T.seccion || null, due: FICHA_T.due || null }) });
+    toast('Duplicada: ' + FICHA_T.nombre + ' (copia)');
+    await cargar(); abrirFicha(r.gid);
+  } catch (e) { toast('Error: ' + e.message); }
 }
 async function cambiaFecha(v) {
   try { await api(`/api/tarea/${FICHA}/fecha`, { method: 'POST', body: JSON.stringify({ due: v }) }); toast(v ? 'Fecha: ' + v : 'Fecha quitada'); await cargar(); if (FICHA) await pintarFicha(); }

@@ -73,6 +73,34 @@ try {
   await page.waitForTimeout(400);
   const txt2 = await page.locator('#ficha-cuerpo').innerText();
   ok('al quitarla vuelve a «Sin dependencias»', txt2.includes('Sin dependencias'));
+  // chips de fecha en la barra (vencidas / hoy / 7 días)
+  await page.evaluate(() => { cerrarFicha(); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { ST.vista = 'todas'; ST.soloMias = false; ST.filtro = 'todas'; guardar(); pintar(); });
+  await page.waitForTimeout(400);
+  ok('chips de fecha visibles', (await page.locator('.chip-f').count()) === 4);
+  const nTodas = await page.locator('.fila:not(.cab):not(.proy)').count();
+  await page.click('.chip-f:has-text("Vencidas")');
+  await page.waitForTimeout(400);
+  const nVenc = await page.locator('.fila:not(.cab):not(.proy)').count();
+  ok('filtro vencidas reduce la lista', nVenc <= nTodas && (await page.locator('.chip-f.on').innerText()) === 'Vencidas', nTodas + '->' + nVenc);
+  await page.click('.chip-f:has-text("7 días")');
+  await page.waitForTimeout(400);
+  ok('filtro 7 días aplicado', (await page.locator('.chip-f.on').innerText()) === '7 días');
+  await page.click('.chip-f:has-text("Todas")');
+  await page.waitForTimeout(400);
+
+  // duplicar desde la ficha (⧉) -> crea «(copia)» en Asana-mock y abre su ficha
+  await page.evaluate((gg) => abrirFicha(gg), g2);
+  await page.waitForSelector('#ficha.on');
+  await page.waitForTimeout(500);
+  ok('botón duplicar en la ficha', await page.locator('.f-cab .ic[title*="Duplicar"]').count() === 1);
+  const antes = await page.evaluate(() => B.tareas.length);
+  await page.click('.f-cab .ic[title*="Duplicar"]');
+  await page.waitForTimeout(1500);
+  const dup = await page.evaluate((gg) => { const t = B.tareas.find((x) => x.gid !== gg && /\(copia\)$/.test(x.nombre)); return t ? t.nombre : null; }, g2);
+  const despues = await page.evaluate(() => B.tareas.length);
+  ok('duplicar crea «(copia)» en Asana', !!dup && despues === antes + 1, (dup || 'sin copia') + ` ${antes}->${despues}`);
   ok('sin errores JS en la página', errs.length === 0, errs.join(' | '));
   console.log(fallos ? `UI-NUEVA CON ${fallos} FALLOS` : 'UI-NUEVA OK');
 } finally {
