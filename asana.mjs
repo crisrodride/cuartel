@@ -84,10 +84,13 @@ function asanaFuente({ token, base, workspace }) {
     async addTag(tareaGid, tagGid) { await req(base, token, 'POST', `/tasks/${tareaGid}/addTag`, { data: { tag: tagGid } }); },
     async removeTag(tareaGid, tagGid) { await req(base, token, 'POST', `/tasks/${tareaGid}/removeTag`, { data: { tag: tagGid } }); },
     async setNotes(gid, notes) { const j = await req(base, token, 'PUT', `/tasks/${gid}`, { data: { notes } }); return j.data; },
+    async setDue(gid, due) { const j = await req(base, token, 'PUT', `/tasks/${gid}`, { data: { due_on: due || null } }); return j.data; },
     async detail(gid) { const j = await req(base, token, 'GET', `/tasks/${gid}?opt_fields=gid,name,notes,completed,due_on,assignee.name,tags.name,num_subtasks`); return j.data; },
     async subtasks(gid) { const j = await req(base, token, 'GET', `/tasks/${gid}/subtasks?opt_fields=gid,name,completed,due_on,assignee.name&per_page=100`); return j.data; },
     async addSubtask(gid, nombre) { const j = await req(base, token, 'POST', `/tasks/${gid}/subtasks`, { data: { name: nombre } }); return j.data; },
     async addStory(gid, texto) { await req(base, token, 'POST', `/tasks/${gid}/stories`, { data: { text: texto } }); return { ok: true }; },
+    // comentarios tipo Asana: el filtro type=comment deja fuera los eventos del registro
+    async stories(gid) { const j = await req(base, token, 'GET', `/tasks/${gid}/stories?type=comment&opt_fields=gid,text,created_at,created_by.name&per_page=50`); return j.data; },
     // PUT memberships reemplaza las membresías: conservamos las de otros proyectos y cambiamos la sección de este
     async moveSection(gid, pgid, seccionNombre) {
       const secs = await this.sections(pgid);

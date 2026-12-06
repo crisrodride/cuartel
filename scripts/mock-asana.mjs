@@ -44,12 +44,13 @@ createServer(async (req, res) => {
     const t = planos.find((o) => o.x.gid === m[1]);
     if (!t) return send(res, 404, { errors: [{ message: 'not found' }] });
     const d = await f.detail(m[1]);
-    return send(res, 200, { data: { gid: m[1], name: d.name, notes: d.notes, completed: d.completed, tags: d.tags, num_subtasks: d.num_subtasks, memberships: [{ project: { gid: t.pr.gid }, section: { gid: t.x.memberships[0].section.gid } }] } });
+    return send(res, 200, { data: { gid: m[1], name: d.name, notes: d.notes, completed: d.completed, due_on: d.due_on ?? null, tags: d.tags, num_subtasks: d.num_subtasks, memberships: [{ project: { gid: t.pr.gid }, section: { gid: t.x.memberships[0].section.gid } }] } });
   }
   if ((m = p.match(/^\/tasks\/([^/]+)$/)) && req.method === 'PUT') {
     const d = body.data || {};
     if ('completed' in d) await f.complete(m[1], d.completed);
     if ('notes' in d) await f.setNotes(m[1], d.notes);
+    if ('due_on' in d) await f.setDue(m[1], d.due_on);
     if (Array.isArray(d.memberships)) {
       for (const mm of d.memberships) {
         const secs = await f.sections(mm.project);
@@ -59,9 +60,12 @@ createServer(async (req, res) => {
     }
     return send(res, 200, { data: { gid: m[1] } });
   }
-  if ((m = p.match(/^\/tasks\/([^/]+)\/stories$/)) && req.method === 'POST') {
-    await f.addStory(m[1], body?.data?.text || '');
-    return send(res, 200, { data: { gid: 'story-1' } });
+  if ((m = p.match(/^\/tasks\/([^/]+)\/stories$/))) {
+    if (req.method === 'GET') return send(res, 200, { data: await f.stories(m[1]), next_page: null });
+    if (req.method === 'POST') {
+      await f.addStory(m[1], body?.data?.text || '');
+      return send(res, 200, { data: { gid: 'story-1' } });
+    }
   }
   return send(res, 404, { errors: [{ message: `mock: no existe ${req.method} ${p}` }] });
 }).listen(PORT, () => console.log(`[mock-asana] :${PORT}`));

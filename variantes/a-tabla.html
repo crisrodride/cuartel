@@ -69,6 +69,48 @@
   .st.hecha span { text-decoration: line-through; color: var(--mut); }
   .st-form { display: flex; gap: 6px; margin-top: 8px; }
   .st-form input { flex: 1; height: 30px; border: 1px solid var(--borde); background: var(--sup2); border-radius: 8px; padding: 0 10px; color: var(--tx); min-width: 0; }
+  /* responsables (campo propio de Cuartel) + mini-avatares apilados */
+  .avs { display: inline-flex; margin-left: 3px; }
+  .av.mini { width: 18px; height: 18px; font-size: 8.5px; margin-left: -4px; box-shadow: 0 0 0 1.5px var(--sup); }
+  .rchip .av { width: 18px; height: 18px; font-size: 8.5px; }
+  .rchips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rchip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--borde); background: var(--sup2); border-radius: 99px; padding: 3px 6px 3px 4px; font-size: 12.5px; }
+  .rchip button { border: 0; background: none; cursor: pointer; color: var(--mut); font-size: 12px; line-height: 1; padding: 0 2px; }
+  .rchip button:hover { color: var(--venc); }
+  .radd { display: flex; gap: 6px; margin-top: 8px; }
+  .radd input { flex: 1; height: 30px; border: 1px solid var(--borde); background: var(--sup2); border-radius: 8px; padding: 0 10px; color: var(--tx); min-width: 0; }
+  /* fecha editable en ficha */
+  .f-fecha { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .f-fecha input[type=date] { height: 30px; border: 1px solid var(--borde); background: var(--sup2); border-radius: 8px; padding: 0 8px; color: var(--tx); font: inherit; font-size: 13px; }
+  /* comentarios (viven en Asana) */
+  .com { display: flex; gap: 8px; padding: 8px 0; }
+  .com + .com { border-top: 1px solid var(--borde); }
+  .com .cuerpo { flex: 1; min-width: 0; }
+  .com .meta { font-size: 11px; color: var(--mut); margin-bottom: 2px; }
+  .com .texto { font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cform { margin-top: 8px; }
+  .cform textarea { width: 100%; min-height: 54px; border: 1px solid var(--borde); border-radius: 8px; background: var(--sup2); color: var(--tx); padding: 8px 10px; font: inherit; font-size: 13.5px; box-sizing: border-box; resize: vertical; }
+  .cform .pie { display: flex; justify-content: flex-end; margin-top: 6px; }
+  /* calendario mensual */
+  .cal { background: var(--sup); border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; }
+  .cal-cab, .cal-rejilla { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .cal-cab { font-size: 11px; color: var(--mut); text-transform: uppercase; border-bottom: 1px solid var(--borde); }
+  .cal-cab > div { padding: 6px 8px; border-left: 1px solid var(--borde); }
+  .cal-cab > div:first-child { border-left: 0; }
+  .cal-dia { min-height: 96px; border-left: 1px solid var(--borde); border-top: 1px solid var(--borde); padding: 4px 6px; font-size: 12px; }
+  .cal-rejilla .cal-dia:nth-child(-n + 7) { border-top: 0; }
+  .cal-dia.vacio { background: var(--sup2); }
+  .cal-dia .n { color: var(--mut); font-variant-numeric: tabular-nums; }
+  .cal-dia.hoy .n { background: var(--acento); color: #fff; border-radius: 99px; padding: 0 6px; font-weight: 600; }
+  .cal-t { display: block; margin-top: 3px; padding: 2px 6px; border-radius: 6px; background: var(--sup2); border: 1px solid var(--borde); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .cal-t:hover { border-color: var(--acento); }
+  .cal-t.venc { color: var(--venc); border-color: var(--venc); }
+  .cal-mas { font-size: 11px; color: var(--mut); margin-top: 2px; }
+  .cal-nav { display: flex; gap: 6px; align-items: center; }
+  .cal-nav .mes { font-weight: 650; min-width: 150px; text-transform: capitalize; }
+  @media (max-width: 720px) { .cal-dia { min-height: 66px; } .cal-t { padding: 1px 4px; font-size: 10.5px; } }
+  /* selección con teclado (j/k) */
+  .fila.sel { outline: 2px solid var(--acento); outline-offset: -2px; }
   @media (max-width: 1000px) and (min-width: 721px) {
     .fila, .cab { grid-template-columns: 40px minmax(0, 1fr) 84px 170px 40px; }
     .fila > .d-sec, .fila > .d-estado, .cab > div:nth-child(5), .cab > div:nth-child(6) { display: none !important; }
@@ -127,6 +169,7 @@ function pestanas() {
     ['matriz', 'Matriz', B.matriz.reduce((s, c) => s + c.tareas.length, 0), ''],
     ['decide', 'Decide', B.bloqueados.length, B.bloqueados.length ? 'alerta' : ''],
     ['todas', 'Todas', B.tareas.length, ''],
+    ['cal', 'Calendario', B.tareas.filter((t) => t.due).length, ''],
     ['proyectos', 'Proyectos', B.proyectos.length, ''],
     ['hechas', 'Hechas', (B.hechas || []).length, ''],
   ];
@@ -135,6 +178,14 @@ function pestanas() {
 
 function barra() {
   if (ST.vista === 'decide' || ST.vista === 'proyectos') { $('#barra').innerHTML = ''; return; }
+  if (ST.vista === 'cal') {
+    if (!ST.calMes) ST.calMes = hoyISO().slice(0, 7);
+    $('#barra').innerHTML = `
+      <input type="search" placeholder="Buscar tareas…" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
+      <div class="cal-nav"><button class="bt" onclick="calMover(-1)" title="Mes anterior">‹</button><span class="mes">${mesLargo()}</span><button class="bt" onclick="calMover(1)" title="Mes siguiente">›</button><button class="bt" onclick="ST.calMes=hoyISO().slice(0,7);guardar();pintarTabla()">Hoy</button></div>
+      <label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>`;
+    return;
+  }
   const opts = ST.vista === 'matriz' ? [['cuadrante', 'Cuadrante']] : [['fecha', 'Fecha'], ['proyecto', 'Proyecto'], ['seccion', 'Sección'], ['nada', 'Sin agrupar']];
   if (!opts.some(([k]) => k === ST.agrupar)) ST.agrupar = opts[0][0];
   $('#barra').innerHTML = `
@@ -148,15 +199,15 @@ const estSel = (t, cls = '') => `<select class="est ${{ 'En proceso': 'proceso',
 function fila(t) {
   const foco = B.top3.includes(t.gid) ? '<span class="foco">FOCO</span>' : '';
   const subs = t.num_subtasks ? `<a class="subn" title="Subtareas: abre la ficha" onclick="abrirFicha('${t.gid}')">☰ ${t.num_completed_subtasks}/${t.num_subtasks}</a>` : '';
-  return `<div class="fila">
+  return `<div class="fila" data-gid="${t.gid}">
     <div><button class="chk" title="Marcar como hecha" onclick="hecha('${t.gid}', this)"></button></div>
     <div class="tit">${foco}<span class="t linkt" title="Abrir ficha" onclick="abrirFicha('${t.gid}')">${esc(t.nombre)}</span>${subs}<a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a></div>
     <div class="d-fecha">${fechaChip(t)}</div>
     <div class="d-proy">${chipProy(t.proyecto)}</div>
     <div class="d-sec sec" title="${esc(t.seccion)}">${esc(t.seccion || '—')}</div>
     <div class="d-estado">${estSel(t)}</div>
-    <div class="d-av">${avatar(t.asignado)}</div>
-    <div class="meta-m">${fechaChip(t)} ${chipProy(t.proyecto)} ${estSel(t)}</div>
+    <div class="d-av">${avatar(t.asignado)}${minis(t)}</div>
+    <div class="meta-m">${fechaChip(t)} ${chipProy(t.proyecto)} ${estSel(t)} ${minis(t)}</div>
   </div>`;
 }
 const CAB = `<div class="cab"><div></div><div>Nombre de la tarea</div><div>Fecha</div><div>Proyecto</div><div>Sección</div><div>Estado</div><div></div></div>`;
@@ -178,6 +229,38 @@ function bloqueGrupo(clave, titulo, ts, extraCls = '') {
     ${cerrado ? '' : ts.length ? ts.map(fila).join('') : '<div class="vacio-txt" style="padding-left:52px">Vacío</div>'}`;
 }
 
+// ---- responsables (campo propio de Cuartel; Asana gratis no admite multi-asignación) ----
+const parseResp = (t) => { try { const a = JSON.parse(t.responsables || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+const minis = (t) => {
+  const r = parseResp(t);
+  return r.length ? `<span class="avs">${r.map((n) => `<span class="av mini" title="Responsable: ${esc(n)}" style="--h:${tono(n)}">${esc(iniciales(n))}</span>`).join('')}</span>` : '';
+};
+// ---- calendario mensual ----
+function calMover(n) { const [y, m] = ST.calMes.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); ST.calMes = d.toISOString().slice(0, 7); guardar(); pintarTabla(); }
+const mesLargo = () => { const [y, m] = ST.calMes.split('-').map(Number); return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('es-ES', { month: 'long', year: 'numeric', timeZone: 'UTC' }); };
+function pintarCal() {
+  if (!ST.calMes) ST.calMes = hoyISO().slice(0, 7);
+  const [y, m] = ST.calMes.split('-').map(Number);
+  const off = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
+  const ndias = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  let lista = B.tareas.filter((t) => t.due && t.due.slice(0, 7) === ST.calMes);
+  if (ST.soloMias) lista = lista.filter((t) => t.mia ?? t.asignado === B.usuario);
+  const q = ST.q.trim().toLowerCase();
+  if (q) lista = lista.filter((t) => t.nombre.toLowerCase().includes(q) || (t.proyecto || '').toLowerCase().includes(q));
+  const porDia = {};
+  for (const t of lista) { const d = Number(t.due.slice(8, 10)); (porDia[d] = porDia[d] || []).push(t); }
+  const hoyStr = hoyISO();
+  let html = `<div class="cal"><div class="cal-cab">${['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map((d) => `<div>${d}</div>`).join('')}</div><div class="cal-rejilla">`;
+  for (let i = 0; i < off; i++) html += '<div class="cal-dia vacio"></div>';
+  for (let d = 1; d <= ndias; d++) {
+    const iso = `${ST.calMes}-${String(d).padStart(2, '0')}`;
+    const ts = porDia[d] || [];
+    html += `<div class="cal-dia ${iso === hoyStr ? 'hoy' : ''}"><span class="n">${d}</span>`
+      + ts.slice(0, 3).map((t) => `<span class="cal-t ${t.vencida ? 'venc' : ''}" title="${esc(t.nombre)}" onclick="abrirFicha('${t.gid}')">${esc(t.nombre)}</span>`).join('')
+      + (ts.length > 3 ? `<div class="cal-mas">+${ts.length - 3} más</div>` : '') + '</div>';
+  }
+  return html + '</div></div>';
+}
 function pintarTabla() {
   const q = ST.q.trim().toLowerCase();
   const filtra = (ts) => ts.filter((t) => !q || t.nombre.toLowerCase().includes(q) || (t.proyecto || '').toLowerCase().includes(q));
@@ -202,6 +285,8 @@ function pintarTabla() {
         <div class="sec">${x.completed_at ? haceCuanto(x.completed_at) : '—'}</div>
         <div><button class="bt" title="Devolver a pendientes" onclick="deshecha('${x.gid}')">↺</button></div>
       </div>`).join('') : '<div class="vacio-txt" style="padding:20px">Nada hecho todavía.</div>');
+  } else if (ST.vista === 'cal') {
+    html = pintarCal();
   } else if (ST.vista === 'proyectos') {
     html = `<div class="cab proy"><div></div><div>Proyecto</div><div style="text-align:right">Abiertas</div><div style="text-align:right">Vencidas</div><div></div></div>`
       + B.proyectos.map((p) => `<div class="fila proy" onclick="ST.vista='todas';ST.soloMias=false;ST.q='${esc(p.nombre).replace(/'/g, "\\'")}';ST.agrupar='seccion';guardar();pintar()">
@@ -236,7 +321,7 @@ async function deshecha(gid) {
   catch (e) { toast('Error: ' + e.message); }
 }
 // ---- ficha de detalle ----
-let FICHA = null;
+let FICHA = null; let RESP = [];
 async function abrirFicha(gid) {
   FICHA = gid; $('#fondo-ficha').classList.add('on'); $('#ficha').classList.add('on');
   await pintarFicha();
@@ -246,16 +331,43 @@ async function pintarFicha() {
   if (!FICHA) return;
   const d = await api(`/api/tarea/${FICHA}/detalle`);
   const t = d.tarea;
+  RESP = parseResp(t);
+  const coms = d.comentarios || [];
   $('#ficha-cuerpo').innerHTML = `
     <div class="f-cab"><h2>${esc(t.nombre)}</h2><a class="ic" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a><button class="ic" onclick="cerrarFicha()" title="Cerrar">✕</button></div>
     <div class="f-sec f-meta">${chipProy(t.proyecto)} ${fechaChip({ due: t.due, vencida: !!t.due && t.due < new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }) })} ${avatar(t.asignado)} <span class="sec">${esc(t.seccion || '—')}</span></div>
     <div class="f-sec"><h3>Estado</h3>${estSel(t)}</div>
+    <div class="f-sec"><h3>Fecha de vencimiento</h3>
+      <div class="f-fecha"><input type="date" id="f-fecha" value="${t.due || ''}" onchange="cambiaFecha(this.value)"><button class="bt" onclick="cambiaFecha('')">Sin fecha</button>${t.due ? fechaChip(t) : ''}</div>
+    </div>
+    <div class="f-sec"><h3>Responsables · Cuartel</h3>
+      <div class="rchips">${RESP.map((n) => `<span class="rchip">${avatar(n)}${esc(n)}<button title="Quitar" onclick="quitarResp('${esc(n).replace(/'/g, '&#39;')}')">✕</button></span>`).join('') || '<span class="sec">Sin responsables. Aquí va «quién más responde», aparte del asignado de Asana.</span>'}</div>
+      <div class="radd"><input id="f-resp" list="f-resp-list" placeholder="Añadir responsable…" onkeydown="if (event.key === 'Enter') addResp()"><datalist id="f-resp-list">${(B.responsables || []).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist><button class="bt pri" onclick="addResp()">Añadir</button></div>
+    </div>
     <div class="f-sec"><h3>Notas</h3><textarea class="f-notas" id="f-notas" placeholder="Sin notas…">${esc(t.notas || '')}</textarea><div style="font-size:11px;color:var(--mut);margin-top:4px">se guarda al salir del campo</div></div>
     <div class="f-sec"><h3>Subtareas (${d.subtasks.filter((s) => s.completed).length}/${d.subtasks.length})</h3>
       ${d.subtasks.map((s) => `<div class="st ${s.completed ? 'hecha' : ''}"><input type="checkbox" ${s.completed ? 'checked' : ''} onchange="toggleSub('${s.gid}', ${!s.completed})"><span>${esc(s.nombre)}</span></div>`).join('') || '<div class="sec">Ninguna todavía.</div>'}
       <div class="st-form"><input id="st-nombre" placeholder="Nueva subtarea…" onkeydown="if (event.key === 'Enter') addSub()"><button class="bt pri" onclick="addSub()">Añadir</button></div>
+    </div>
+    <div class="f-sec"><h3>Comentarios (${coms.length})</h3>
+      ${coms.map((c) => `<div class="com">${avatar(c.quien)}<div class="cuerpo"><div class="meta">${esc(c.quien || 'Alguien')} · ${c.cuando ? haceCuanto(c.cuando) : ''}</div><div class="texto">${esc(c.texto)}</div></div></div>`).join('') || '<div class="sec">Ninguno todavía. Lo que escribas aquí vive en Asana.</div>'}
+      <div class="cform"><textarea id="f-com" placeholder="Escribe un comentario… (Ctrl+Enter envía)"></textarea><div class="pie"><button class="bt pri" onclick="addComentario()">Comentar</button></div></div>
     </div>`;
   $('#f-notas').addEventListener('blur', guardarNotas); guardarNotas._v = t.notas || '';
+  $('#f-com').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) addComentario(); });
+}
+async function cambiaFecha(v) {
+  try { await api(`/api/tarea/${FICHA}/fecha`, { method: 'POST', body: JSON.stringify({ due: v }) }); toast(v ? 'Fecha: ' + v : 'Fecha quitada'); await cargar(); if (FICHA) await pintarFicha(); }
+  catch (e) { toast('Error: ' + e.message); }
+}
+async function guardaResp(arr) {
+  try { await api(`/api/tarea/${FICHA}/responsables`, { method: 'POST', body: JSON.stringify({ responsables: arr }) }); await pintarFicha(); await cargar(); } catch (e) { toast('Error: ' + e.message); }
+}
+const quitarResp = (n) => guardaResp(RESP.filter((x) => x !== n));
+function addResp() { const i = $('#f-resp'); const v = i.value.trim(); if (!v) return; if (RESP.includes(v)) return toast('Ya está'); guardaResp([...RESP, v]); }
+async function addComentario() {
+  const i = $('#f-com'); const v = i.value.trim(); if (!v) return;
+  try { await api(`/api/tarea/${FICHA}/comentarios`, { method: 'POST', body: JSON.stringify({ texto: v }) }); await pintarFicha(); } catch (e) { toast('Error: ' + e.message); }
 }
 async function guardarNotas(e) {
   const v = e.target.value; if (v === (guardarNotas._v ?? '')) return; guardarNotas._v = v;
@@ -268,7 +380,28 @@ async function addSub() {
   const i = $('#st-nombre'); if (!i.value.trim()) return;
   try { await api(`/api/tarea/${FICHA}/subtarea`, { method: 'POST', body: JSON.stringify({ nombre: i.value }) }); i.value = ''; await pintarFicha(); } catch (e) { toast('Error: ' + e.message); }
 }
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && FICHA) cerrarFicha(); });
+// atajos de teclado: / buscar · j/k mover · Enter ficha · s sincronizar · Esc cerrar
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && FICHA) { cerrarFicha(); return; }
+  const el = e.target;
+  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
+    if (e.key === 'Escape') el.blur();
+    return;
+  }
+  if (FICHA || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '/') { const s = $('#barra input[type=search]'); if (s) { e.preventDefault(); s.focus(); s.select(); } return; }
+  if (e.key === 's') { e.preventDefault(); sincronizarAhora().then(cargar).catch((err) => toast('Sync falló: ' + err.message)); return; }
+  if (e.key === 'j' || e.key === 'k') { e.preventDefault(); moverSel(e.key === 'j' ? 1 : -1); return; }
+  if (e.key === 'Enter') { const s = $('.fila.sel'); if (s) abrirFicha(s.dataset.gid); }
+});
+function moverSel(d) {
+  const filas = [...document.querySelectorAll('.tabla .fila')].filter((f) => f.dataset.gid);
+  if (!filas.length) return;
+  const previo = filas.findIndex((f) => f.classList.contains('sel'));
+  filas.forEach((f) => f.classList.remove('sel'));
+  const i = previo < 0 ? (d > 0 ? 0 : filas.length - 1) : Math.max(0, Math.min(filas.length - 1, previo + d));
+  filas[i].classList.add('sel'); filas[i].scrollIntoView({ block: 'nearest' });
+}
 // ---- avisos push (PWA en móvil y portátil) ----
 const urlB64 = (b64) => { const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/')); return new Uint8Array([...s].map((c) => c.charCodeAt(0))); };
 async function activarAvisos() {

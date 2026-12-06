@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT);
 CREATE TABLE IF NOT EXISTS suscripciones (endpoint TEXT PRIMARY KEY, creado TEXT);
 `);
 // migración ligera: SQLite no admite IF NOT EXISTS en ADD COLUMN; repetir es no-op
-for (const col of ['estado TEXT', 'num_subtasks INTEGER DEFAULT 0', 'num_completed_subtasks INTEGER DEFAULT 0', 'completed_at TEXT']) {
+for (const col of ['estado TEXT', 'num_subtasks INTEGER DEFAULT 0', 'num_completed_subtasks INTEGER DEFAULT 0', 'completed_at TEXT', 'responsables TEXT']) {
   try { db.exec(`ALTER TABLE tareas ADD COLUMN ${col}`); } catch {}
 }
 try { db.exec('ALTER TABLE suscripciones ADD COLUMN usuario TEXT'); } catch {}
@@ -199,6 +199,8 @@ async function cuerpo(req) {
 
 // ---------- vista tablero ----------
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }); // UTC+4: no cambiar de día a las 04:00
+// responsables: campo propio de Cuartel (Asana no tiene multi-asignación en plan gratis); JSON en el espejo
+const parseResp = (v) => { try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 function board(usuario) {
   const u = usuario || ADMIN;
   const abiertas = db.prepare('SELECT * FROM tareas WHERE completed=0 ORDER BY CASE WHEN due IS NULL THEN 1 ELSE 0 END, due').all().filter((t) => visible(u, t));
@@ -228,11 +230,12 @@ function board(usuario) {
     return { nombre: p, abiertas: ts.length, vencidas, color: vencidas >= (CFG.vencidasParaRojo || 3) ? 'rojo' : vencidas >= 1 ? 'amarillo' : 'verde' };
   });
   const objs = db.prepare('SELECT * FROM objetivos ORDER BY principal DESC, id').all();
+  const sugResp = [...new Set([...(CFG.responsables || []), ...abiertas.flatMap((t) => parseResp(t.responsables))])];
   // hechas: últimas 100; completed_at existe desde ahora -> COALESCE con actualizado para las antiguas
   const hechas = db.prepare('SELECT gid,nombre,proyecto,proyecto_gid,due,completed_at,actualizado FROM tareas WHERE completed=1 ORDER BY COALESCE(completed_at, actualizado) DESC LIMIT 300').all().filter((t) => visible(u, t)).slice(0, 100);
   return {
     modo: fuente.modo, usuario, quien: u.nombre, synced_at: getMeta('synced_at'),
-    matriz, top3, bloqueados, proyectos, tareas: conBandera, hechas,
+    matriz, top3, bloqueados, proyectos, tareas: conBandera, hechas, responsables: sugResp,
     objetivos: { principal: objs.find((o) => o.principal) || null, hijos: objs.filter((o) => !o.principal) },
   };
 }
@@ -342,10 +345,15 @@ const server = await import('node:http').then(({ createServer }) => createServer
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/detalle$/)) && req.method === 'GET') {
       const t = db.prepare('SELECT * FROM tareas WHERE gid=?').get(m[1]);
       if (!t) return send(res, 404, { error: 'tarea no está en el espejo (sincroniza)' });
-      const [d, subs] = await Promise.all([fuente.detail(m[1]).catch(() => null), fuente.subtasks(m[1]).catch(() => [])]);
+      const [d, subs, sts] = await Promise.all([
+        fuente.detail(m[1]).catch(() => null),
+        fuente.subtasks(m[1]).catch(() => []),
+        fuente.stories ? fuente.stories(m[1]).catch(() => []) : Promise.resolve([]),
+      ]);
       return send(res, 200, {
         tarea: { ...t, notas: d?.notes ?? t.notas ?? '' },
         subtasks: subs.map((s) => ({ gid: s.gid, nombre: s.name, completed: !!s.completed, due: s.due_on || null, asignado: s.assignee?.name || null })),
+        comentarios: (sts || []).map((s) => ({ gid: s.gid, texto: s.text, cuando: s.created_at, quien: s.created_by?.name || null })),
       });
     }
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/subtarea$/)) && req.method === 'POST') {
@@ -354,6 +362,41 @@ const server = await import('node:http').then(({ createServer }) => createServer
       const st = await fuente.addSubtask(m[1], String(nombre).trim());
       await syncSegura().catch(() => {}); // refresca el contador de subtareas de la fila
       return send(res, 200, { ok: true, gid: st.gid });
+    }
+    // fecha: viaja a Asana (due_on) y al espejo; vacío = sin fecha
+    if ((m = p.match(/^\/api\/tarea\/([^/]+)\/fecha$/)) && req.method === 'POST') {
+      const { due } = await cuerpo(req);
+      const v = String(due ?? '').trim();
+      if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return send(res, 400, { error: 'fecha ha de ser AAAA-MM-DD' });
+      const t = db.prepare('SELECT gid FROM tareas WHERE gid=?').get(m[1]);
+      if (!t) return send(res, 404, { error: 'tarea no está en el espejo (sincroniza)' });
+      try { await fuente.setDue(m[1], v || null); } catch (e) { return send(res, 502, { error: 'Asana: ' + String(e?.message || e).slice(0, 160) }); }
+      db.prepare('UPDATE tareas SET due=?, actualizado=? WHERE gid=?').run(v || null, new Date().toISOString(), m[1]);
+      return send(res, 200, { ok: true, due: v || null });
+    }
+    // comentarios = historias tipo «comment» de Asana: viven en Asana, no en el espejo
+    if ((m = p.match(/^\/api\/tarea\/([^/]+)\/comentarios$/)) && req.method === 'GET') {
+      if (!fuente.stories) return send(res, 200, { comentarios: [] });
+      const sts = await fuente.stories(m[1]).catch(() => []);
+      return send(res, 200, { comentarios: (sts || []).map((s) => ({ gid: s.gid, texto: s.text, cuando: s.created_at, quien: s.created_by?.name || null })) });
+    }
+    if ((m = p.match(/^\/api\/tarea\/([^/]+)\/comentarios$/)) && req.method === 'POST') {
+      const { texto } = await cuerpo(req);
+      if (!texto || !String(texto).trim()) return send(res, 400, { error: 'texto requerido' });
+      const q = usuarioActual(req);
+      const t = String(texto).trim();
+      // el token de Asana es de Cristian: si comenta otro, su nombre va en el texto para no perder la autoría
+      await fuente.addStory(m[1], q && !q.admin ? `${q.nombre}: ${t}` : t);
+      return send(res, 200, { ok: true });
+    }
+    // responsables (campo Cuartel): solo espejo local, Asana no lo soporta en plan gratis
+    if ((m = p.match(/^\/api\/tarea\/([^/]+)\/responsables$/)) && req.method === 'POST') {
+      const { responsables } = await cuerpo(req);
+      const arr = [...new Set((Array.isArray(responsables) ? responsables : []).map((x) => String(x).trim()).filter(Boolean))].slice(0, 8);
+      const t = db.prepare('SELECT gid FROM tareas WHERE gid=?').get(m[1]);
+      if (!t) return send(res, 404, { error: 'tarea no está en el espejo (sincroniza)' });
+      db.prepare('UPDATE tareas SET responsables=?, actualizado=? WHERE gid=?').run(JSON.stringify(arr), new Date().toISOString(), m[1]);
+      return send(res, 200, { ok: true, responsables: arr });
     }
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/notas$/)) && req.method === 'POST') {
       const { notas } = await cuerpo(req);

@@ -122,6 +122,32 @@ try {
   b = await get('http://localhost:8881/api/board');
   check('contador 1/1 tras completar la subtarea', b.tareas.find((t) => t.gid === ge)?.num_completed_subtasks === 1);
 
+  // ---- fecha, comentarios y responsables (lote Asana-like) ----
+  await post(`http://localhost:8881/api/tarea/${ge}/fecha`, { due: '2026-12-20' });
+  b = await get('http://localhost:8881/api/board');
+  check('fecha nueva en el espejo', b.tareas.find((t) => t.gid === ge)?.due === '2026-12-20');
+  await post('http://localhost:8881/api/sync');
+  b = await get('http://localhost:8881/api/board');
+  check('fecha sobrevive a la sync (due_on real en Asana)', b.tareas.find((t) => t.gid === ge)?.due === '2026-12-20');
+  const rF = await fetch(`http://localhost:8881/api/tarea/${ge}/fecha`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"due":"20-12"}' });
+  check('fecha con formato malo -> 400', rF.status === 400, String(rF.status));
+  await post(`http://localhost:8881/api/tarea/${ge}/fecha`, { due: '' });
+  b = await get('http://localhost:8881/api/board');
+  check('fecha vacía = sin fecha', b.tareas.find((t) => t.gid === ge)?.due == null);
+  await post(`http://localhost:8881/api/tarea/${ge}/comentarios`, { texto: 'revisado, falta firma' });
+  const detC = await get(`http://localhost:8881/api/tarea/${ge}/detalle`);
+  check('comentario visible en el detalle', (detC.comentarios || []).some((c) => c.texto === 'revisado, falta firma'), JSON.stringify(detC.comentarios || []));
+  const rC = await fetch(`http://localhost:8881/api/tarea/${ge}/comentarios`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"texto":"  "}' });
+  check('comentario vacío -> 400', rC.status === 400, String(rC.status));
+  const pr = (v) => { try { return JSON.parse(v || '[]'); } catch { return []; } };
+  await post(`http://localhost:8881/api/tarea/${ge}/responsables`, { responsables: ['Eric', 'Ana', 'Eric', ''] });
+  b = await get('http://localhost:8881/api/board');
+  check('responsables deduplicados y sin vacíos', JSON.stringify(pr(b.tareas.find((t) => t.gid === ge)?.responsables)) === '["Eric","Ana"]');
+  check('sugerencias del board incluyen los nuevos', (b.responsables || []).includes('Eric') && (b.responsables || []).includes('Ana'));
+  await post('http://localhost:8881/api/sync');
+  b = await get('http://localhost:8881/api/board');
+  check('responsables sobreviven a la sync (campo local)', JSON.stringify(pr(b.tareas.find((t) => t.gid === ge)?.responsables)) === '["Eric","Ana"]');
+
   // ---- vista de hechas con vuelta atrás ----
   check('hechas incluye la tarea completada antes', (b.hechas || []).some((h) => h.gid === g1));
   await post(`http://localhost:8881/api/tarea/${g1}/completar`, { completed: false });

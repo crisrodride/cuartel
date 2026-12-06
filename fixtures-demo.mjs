@@ -130,6 +130,7 @@ export function demoFuente() {
       t.tags = (t.tags || []).filter((g) => g !== tagGid);
     },
     async setNotes(gid, notes) { const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada'); t.notes = notes; return t; },
+    async setDue(gid, due) { const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada'); t.due_on = due || null; return t; },
     async detail(gid) {
       const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada');
       return {
@@ -144,8 +145,13 @@ export function demoFuente() {
       store.subtasks.push(s); return s;
     },
     async addStory(gid, texto) {
-      const t = store.tasks.find((x) => x.gid === gid); if (!t) throw new Error('tarea no encontrada');
-      (t.stories ||= []).push({ text: texto }); return { ok: true };
+      const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada');
+      (t.stories ||= []).push({ text: texto, created_at: new Date().toISOString(), created_by: store.usuario });
+      return { ok: true };
+    },
+    async stories(gid) {
+      const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada');
+      return (t.stories || []).map((s, i) => ({ gid: `story-${gid}-${i}`, text: s.text, created_at: s.created_at, created_by: s.created_by || store.usuario }));
     },
     async moveSection(gid, pgid, seccionNombre) {
       const t = store.tasks.find((x) => x.gid === gid); if (!t) throw new Error('tarea no encontrada');
