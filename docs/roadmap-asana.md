@@ -11,9 +11,9 @@ Nuestro workspace Asana es **plan gratuito**, así que todo lo de abajo lo da As
 - [x] **Dependencias** — propias (la API de deps no existe en gratis)
 
 ## Clonables con la API actual (prioridad según uso de Cristian)
-- [ ] **Plantillas de tareas** (Asana: Custom templates, Starter) — recetarios por proyecto: título + sección + fecha relativa + subtareas. Backlog antiguo.
+- [x] **Plantillas de tareas** (Asana: Custom templates, Starter) — ✅ 07-dic: recetarios en config (`plantillas`), menú 📋, crea tarea+subtareas+fecha +N días.
 - [ ] **Timeline/Gantt simple** (Starter) — vista de barras por fecha inicio→vencimiento en rango semanal/mensual. Solo lectura; el arrastre puede esperar.
-- [ ] **Reporting/dashboard** (Starter) — hechas por semana, vencidas por proyecto, carga por persona. Datos ya están en SQLite; solo vista nueva.
+- [x] **Reporting/dashboard** (Starter) — ✅ 07-dic: pestaña «Resumen»: ritmo de hechas (barras 14 días), vencidas por proyecto, carga por persona, tareas por estado.
 - [ ] **Formularios de intake** (Starter) — mini-form público/privado para crear tarea en un proyecto con sección fija (que otros te metan trabajo).
 - [ ] **Objetivos/Goals** (Advanced) — tabla propia en SQLite con KPI manual; Asana goals tiene API pero en plan de pago.
 - [ ] **Time tracking** (Advanced) — probable sobra; aparcado.

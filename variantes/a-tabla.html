@@ -78,6 +78,24 @@
   .plant-menu .p-item:hover { background: var(--pri-soft, rgba(240,104,92,.09)); }
   .plant-menu .p-item small { display: block; color: var(--mut); font-size: 11px; margin-top: 2px; }
   .plant-menu .p-vac { padding: 8px 10px; font-size: 12px; color: var(--mut); }
+  .res { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; padding: 4px 0 20px; align-items: start; }
+  .res-card { background: var(--sup); border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px; }
+  .res-card h4 { margin: 0 0 10px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); font-weight: 600; }
+  .res-big { font-size: 26px; font-weight: 700; line-height: 1.1; }
+  .res-big small { font-size: 11px; font-weight: 500; color: var(--mut); display: block; margin-top: 2px; }
+  .barras { display: flex; align-items: flex-end; gap: 3px; height: 96px; margin-top: 10px; }
+  .barras .col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; height: 100%; }
+  .barras .bar { width: 100%; max-width: 24px; background: var(--pri, #f0685c); border-radius: 4px 4px 2px 2px; opacity: .85; }
+  .barras .col.zero .bar { background: var(--borde); }
+  .barras small { font-size: 9px; color: var(--mut); }
+  .res-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 4px; font-size: 13px; align-items: center; cursor: pointer; border-radius: 6px; }
+  .res-row:hover { background: rgba(128,128,128,.08); }
+  .res-row .track { flex: 1; height: 6px; background: var(--borde); border-radius: 3px; overflow: hidden; }
+  .res-row .fill { height: 100%; background: var(--pri, #f0685c); border-radius: 3px; }
+  .res-row .fill.gris { background: var(--mut); opacity: .5; }
+  .res-row .n { font-variant-numeric: tabular-nums; color: var(--mut); min-width: 28px; text-align: right; font-weight: 600; }
+  .res-row .n.rojo { color: var(--venc); }
+  .vacio-txt2 { font-size: 13px; color: var(--mut); padding: 6px 0; }
   .cand { font-size: 11px; margin-right: 3px; opacity: .75; }
   .dep { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
   .f-cab { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--blando); position: sticky; top: 0; background: var(--sup); }
@@ -224,6 +242,43 @@ async function usarPlantilla(i) {
   try { const r = await api('/api/plantillas/usar', { method: 'POST', body: JSON.stringify({ nombre: p.nombre, titulo: t }) }); toast(`Creada «${r.nombre}» con ${r.subtareas} subtareas`); await cargar(); } catch (e) { toast('Error: ' + e.message); }
 }
 document.addEventListener('click', (e) => { const m = $('#plant-menu'); if (m?.classList.contains('on') && !e.target.closest('#plant-env')) m.classList.remove('on'); });
+// ---- vista Resumen (reporting ligero desde los datos del board) ----
+const diaISO = (n) => new Date(new Date(hoyISO() + 'T12:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
+function pintarResumen() {
+  const hechas = (B.hechas || []).map((x) => ({ d: (x.completed_at || x.actualizado || '').slice(0, 10), proy: x.proyecto }));
+  const h7 = hechas.filter((x) => x.d >= diaISO(-7)).length;
+  const h30 = hechas.filter((x) => x.d >= diaISO(-30)).length;
+  // barras: hechas por día, últimos 14 días
+  const dias = Array.from({ length: 14 }, (_, i) => diaISO(i - 13));
+  const cntDia = Object.fromEntries(dias.map((d) => [d, 0]));
+  hechas.forEach((x) => { if (cntDia[x.d] != null) cntDia[x.d]++; });
+  const maxDia = Math.max(1, ...Object.values(cntDia));
+  const barras = `<div class="barras">${dias.map((d) => { const c = cntDia[d]; return `<div class="col ${c ? '' : 'zero'}" title="${d} · ${c} hecha${c === 1 ? '' : 's'}"><div class="bar" style="height:${c ? Math.max(6, Math.round((c / maxDia) * 82)) : 2}px"></div><small>${Number(d.slice(8))}</small></div>`; }).join('')}</div>`;
+  // vencidas por proyecto
+  const venMap = new Map();
+  B.tareas.forEach((t) => { if (t.vencida) venMap.set(t.proyecto, (venMap.get(t.proyecto) || 0) + 1); });
+  const ven = [...venMap.entries()].sort((a, b) => b[1] - a[1]);
+  const maxVen = Math.max(1, ...ven.map(([, n]) => n));
+  const venHtml = ven.length ? ven.map(([p, n]) => `<div class="res-row" onclick="ST.vista='todas';ST.soloMias=false;ST.q='${esc(p).replace(/'/g, "\\'")}';guardar();pintar()"><span style="min-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${chipProy(p)}</span><div class="track"><div class="fill" style="width:${Math.round((n / maxVen) * 100)}%"></div></div><span class="n rojo">${n}</span></div>`).join('') : '<div class="vacio-txt2">Nada vencido 💪</div>';
+  // carga por persona (abiertas)
+  const carMap = new Map();
+  B.tareas.forEach((t) => { const p = t.asignado || 'Sin asignar'; carMap.set(p, (carMap.get(p) || 0) + 1); });
+  const car = [...carMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+  const maxCar = Math.max(1, ...car.map(([, n]) => n));
+  const carHtml = car.map(([p, n]) => `<div class="res-row"><span style="min-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p)}</span><div class="track"><div class="fill gris" style="width:${Math.round((n / maxCar) * 100)}%"></div></div><span class="n">${n}</span></div>`).join('') || '<div class="vacio-txt2">Sin tareas abiertas.</div>';
+  // por estado
+  const estMap = new Map();
+  B.tareas.forEach((t) => { const e = t.estado || 'Sin empezar'; estMap.set(e, (estMap.get(e) || 0) + 1); });
+  const EST_ORDEN = ['Sin empezar', 'En proceso', 'En espera', 'En revisión'];
+  const estHtml = EST_ORDEN.filter((e) => estMap.has(e)).map((e) => `<div class="res-row"><span>${e}</span><div class="track"><div class="fill gris" style="width:${Math.round((estMap.get(e) / B.tareas.length) * 100)}%"></div></div><span class="n">${estMap.get(e)}</span></div>`).join('') || '<div class="vacio-txt2">Nada abierto.</div>';
+  const vencTot = B.tareas.filter((t) => t.vencida).length;
+  return `<div class="res">
+    <div class="res-card"><h4>Ritmo</h4><div class="res-big">${h7} hechas<small>últimos 7 días · ${h30} en 30 días · ${vencTot} vencidas abiertas</small></div>${barras}</div>
+    <div class="res-card"><h4>Vencidas por proyecto</h4>${venHtml}</div>
+    <div class="res-card"><h4>Carga por persona (abiertas)</h4>${carHtml}</div>
+    <div class="res-card"><h4>Tareas por estado</h4>${estHtml}</div>
+  </div>`;
+}
 
 function pestanas() {
   const mias = B.tareas.filter((t) => t.mia ?? t.asignado === B.usuario);
@@ -235,13 +290,14 @@ function pestanas() {
     ['todas', 'Todas', B.tareas.length, ''],
     ['cal', 'Calendario', B.tareas.filter((t) => t.due).length, ''],
     ['proyectos', 'Proyectos', B.proyectos.length, ''],
+    ['res', 'Resumen', (B.hechas || []).filter((x) => ((x.completed_at || x.actualizado || '').slice(0, 10)) >= diaISO(-7)).length, ''],
     ['hechas', 'Hechas', (B.hechas || []).length, ''],
   ];
   $('#pest').innerHTML = P.map(([k, n, c, cls]) => `<button class="${ST.vista === k ? 'on' : ''}" onclick="ST.vista='${k}';guardar();pintar()">${n}<span class="n ${cls}">${c}</span></button>`).join('');
 }
 
 function barra() {
-  if (ST.vista === 'decide' || ST.vista === 'proyectos') { $('#barra').innerHTML = ''; return; }
+  if (ST.vista === 'decide' || ST.vista === 'proyectos' || ST.vista === 'res') { $('#barra').innerHTML = ''; return; }
   if (ST.vista === 'cal') {
     if (!ST.calMes) ST.calMes = hoyISO().slice(0, 7);
     $('#barra').innerHTML = `
@@ -354,6 +410,8 @@ function pintarTabla() {
       </div>`).join('') : '<div class="vacio-txt" style="padding:20px">Nada hecho todavía.</div>');
   } else if (ST.vista === 'cal') {
     html = pintarCal();
+  } else if (ST.vista === 'res') {
+    html = pintarResumen();
   } else if (ST.vista === 'proyectos') {
     html = `<div class="cab proy"><div></div><div>Proyecto</div><div style="text-align:right">Abiertas</div><div style="text-align:right">Vencidas</div><div></div></div>`
       + B.proyectos.map((p) => `<div class="fila proy" onclick="ST.vista='todas';ST.soloMias=false;ST.q='${esc(p.nombre).replace(/'/g, "\\'")}';ST.agrupar='seccion';guardar();pintar()">

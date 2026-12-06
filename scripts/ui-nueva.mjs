@@ -118,6 +118,15 @@ try {
   ok('plantilla crea sus subtareas', !!creadoP && creadoP.num_subtasks >= 4, creadoP ? 'subs=' + creadoP.num_subtasks : '-');
   ok('plantilla escalona la fecha (+N días)', !!creadoP && !!creadoP.due && creadoP.due >= new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }), creadoP ? String(creadoP.due) : '-');
   ok('menú de plantillas se cierra tras usar', !(await page.evaluate(() => document.querySelector('#plant-menu').classList.contains('on'))));
+  // ---- vista Resumen ----
+  await page.click('#pest button:has-text("Resumen")');
+  await page.waitForTimeout(500);
+  ok('Resumen: 4 tarjetas', (await page.locator('.res-card').count()) === 4);
+  ok('Resumen: barras de 14 días', (await page.locator('.barras .col').count()) === 14);
+  await page.screenshot({ path: '/tmp/ui-res.png' });
+  await page.click('#pest button:has-text("Mis tareas")');
+  await page.waitForTimeout(400);
+  ok('Resumen: vuelve a Mis tareas', await page.locator('.fila').count() > 0);
   ok('sin errores JS en la página', errs.length === 0, errs.join(' | '));
   console.log(fallos ? `UI-NUEVA CON ${fallos} FALLOS` : 'UI-NUEVA OK');
 } finally {
