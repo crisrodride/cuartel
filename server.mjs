@@ -125,7 +125,7 @@ async function sync() {
   try {
     const n = db.prepare('SELECT COUNT(*) c FROM tareas WHERE completed=0 AND seccion=?').get(CFG.seccionBloqueados)?.c ?? 0;
     const antes = Number(getMeta('avisado_bloqueados') ?? n);
-    if (n > antes) await notificar('Te tocan ' + n + ' decisiones', 'Hay tareas bloqueadas esperando tu OK en la Matriz.', '/', 'decide');
+    if (n > antes) await notificar('Te tocan ' + n + ' decisiones', 'Hay tareas bloqueadas esperando tu OK en el Cuartel.', '/', 'decide');
     setMeta('avisado_bloqueados', String(n));
   } catch {}
   return { total, borradas, modo: fuente.modo };
@@ -214,9 +214,9 @@ const server = await import('node:http').then(({ createServer }) => createServer
     // login / salida
     if (p === '/login' && req.method === 'GET') {
       return send(res, 200, `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>Matriz — acceso</title><body style="font:16px system-ui;display:grid;place-items:center;min-height:90vh;background:#0f1115;color:#eee">
+<title>Cuartel — acceso</title><body style="font:16px system-ui;display:grid;place-items:center;min-height:90vh;background:#0f1115;color:#eee">
 <form method=post action=/login style="display:grid;gap:12px;width:min(84vw,340px)">
-<h2 style="margin:0">🔨 Matriz</h2>
+<h2 style="margin:0">⚓ Cuartel</h2>
 <input name=clave type=password placeholder="clave" autofocus style="min-height:44px;padding:8px;border-radius:8px;border:1px solid #333;background:#181b22;color:#eee">
 <button style="min-height:44px;border-radius:8px;border:0;background:#4f7cff;color:#fff;font-weight:600">Entrar</button>
 </form></body>`, 'text/html; charset=utf-8');
@@ -265,7 +265,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
       const s = await cuerpo(req);
       if (!s?.endpoint) return send(res, 400, { error: 'falta endpoint' });
       db.prepare('INSERT INTO suscripciones (endpoint, creado) VALUES (?,?) ON CONFLICT(endpoint) DO UPDATE SET creado=excluded.creado').run(s.endpoint, new Date().toISOString());
-      const n = await notificar('Matriz', 'Prueba de aviso: así te llegará cuando algo te necesite 🔔', '/', 'test');
+      const n = await notificar('Cuartel', 'Prueba de aviso: así te llegará cuando algo te necesite 🔔', '/', 'test');
       return send(res, 200, { ok: true, suscriptores: n });
     }
     if (req.method === 'POST' && p === '/api/push/unsubscribe') {

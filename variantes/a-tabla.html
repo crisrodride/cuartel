@@ -3,11 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matriz · Variante A (tabla)</title>
+<title>Cuartel</title>
 <link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#f6f7f9">
 <link rel="stylesheet" href="/variante/comun.css">
 <style>
   main { max-width: 1180px; margin: 0 auto; padding: 14px 20px 60px; }
+  #avisos.on { border-color: var(--acento); color: var(--acento); }
   .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
   .barra input[type=search] { flex: 1; min-width: 180px; height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 12px; }
   .barra select { height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 8px; }
@@ -90,16 +94,15 @@
 <body>
 <div class="top">
   <div class="top-1">
-    <h1>Matriz</h1><span class="esp"></span>
+    <h1>⚓ Cuartel</h1><span class="esp"></span>
     <span class="estado" id="estado"></span>
     <button class="ic" onclick="sincronizarAhora().then(cargar).catch(e=>toast('Sync falló: '+e.message))" title="Sincronizar con Asana">⟳</button>
     <button class="ic" onclick="cambiarTema()" title="Claro / oscuro">◐</button>
+    <button class="ic" id="avisos" onclick="activarAvisos()" title="Avisos push en este dispositivo">🔔</button>
     <a class="ic" href="/variante/b" title="Ver variante B" style="text-decoration:none;color:inherit">B</a>
-    <a class="ic" href="/" title="Panel actual" style="text-decoration:none;color:inherit">✕</a>
   </div>
   <div class="pest" id="pest"></div>
 </div>
-<div class="aviso-var">Variante A · tabla tipo Asana. Mismos datos y botones que el panel; los clics escriben en Asana de verdad.</div>
 <main>
   <div class="barra" id="barra"></div>
   <div class="tabla" id="tabla"></div>
@@ -264,6 +267,23 @@ async function addSub() {
   try { await api(`/api/tarea/${FICHA}/subtarea`, { method: 'POST', body: JSON.stringify({ nombre: i.value }) }); i.value = ''; await pintarFicha(); } catch (e) { toast('Error: ' + e.message); }
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && FICHA) cerrarFicha(); });
+// ---- avisos push (PWA en móvil y portátil) ----
+const urlB64 = (b64) => { const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/')); return new Uint8Array([...s].map((c) => c.charCodeAt(0))); };
+async function activarAvisos() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return toast('Este navegador no admite avisos push');
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return toast('Has dicho que no a los avisos 😶');
+    const { key } = await api('/api/push/vapid');
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(key) });
+    await api('/api/push/subscribe', { method: 'POST', body: JSON.stringify(sub.toJSON()) });
+    localStorage.setItem('cuartel-push', 'ok');
+    $('#avisos').classList.add('on');
+    toast('Avisos activados en este dispositivo 🔔');
+  } catch (e) { toast('No pudo activarse: ' + e.message); }
+}
+if (localStorage.getItem('cuartel-push') === 'ok') $('#avisos').classList.add('on');
 cargar().catch((e) => toast('No carga: ' + e.message));
 setInterval(() => { if (document.visibilityState === 'visible') cargar().catch(() => {}); }, 60000);
 </script>

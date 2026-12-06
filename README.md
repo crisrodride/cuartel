@@ -1,4 +1,10 @@
-# Matriz — clon de las pantallas de Asana que usamos
+# Cuartel (antes «Matriz») — clon de las pantallas de Asana que usamos
+
+> **Nombre de la app: Cuartel** (06-dic). PWA instalable: la vista servida (`variantes/a-tabla.html`)
+> lleva `manifest` + `apple-touch-icon` + botón 🔔 de avisos push. Nombre de app; el proyecto de
+> Asana sigue llamándose «Matriz de prioridades» y la pestaña «Matriz» es el cuadrante. Si a
+> Cristian no le convence: cambiar en `manifest.webmanifest`, `<title>`/`<h1>` de `a-tabla.html`,
+> título de `sw.js`, login y `notificar()` de `server.mjs`.
 
 Remo para no pagar Asana: lee/escribe en el Asana real por API y pinta solo lo nuestro
 (matriz de prioridades con Regla del 3, aprobaciones con botón sobre «Bloqueado por
