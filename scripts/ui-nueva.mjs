@@ -101,6 +101,23 @@ try {
   const dup = await page.evaluate((gg) => { const t = B.tareas.find((x) => x.gid !== gg && /\(copia\)$/.test(x.nombre)); return t ? t.nombre : null; }, g2);
   const despues = await page.evaluate(() => B.tareas.length);
   ok('duplicar crea «(copia)» en Asana', !!dup && despues === antes + 1, (dup || 'sin copia') + ` ${antes}->${despues}`);
+  // ---- plantillas: menú, creación con subtareas y fecha escalonada ----
+  await page.evaluate(() => { cerrarFicha(); });
+  await page.waitForTimeout(300);
+  ok('botón Plantilla visible al admin', await page.isVisible('#btn-plant'));
+  await page.click('#btn-plant');
+  await page.waitForSelector('#plant-menu.on', { timeout: 2000 });
+  const nItems = await page.locator('#plant-menu .p-item').count();
+  ok('menú de plantillas con opciones', nItems >= 2, String(nItems));
+  const antesP = await page.evaluate(() => B.tareas.length);
+  page.once('dialog', (d) => d.accept('Alta UI desde plantilla'));
+  await page.click('#plant-menu .p-item >> nth=0');
+  await page.waitForTimeout(2000);
+  const creadoP = await page.evaluate(() => B.tareas.find((t) => t.nombre === 'Alta UI desde plantilla') || null);
+  ok('plantilla crea tarea con el título del diálogo', !!creadoP, creadoP ? '' : 'no aparece en el board');
+  ok('plantilla crea sus subtareas', !!creadoP && creadoP.num_subtasks >= 4, creadoP ? 'subs=' + creadoP.num_subtasks : '-');
+  ok('plantilla escalona la fecha (+N días)', !!creadoP && !!creadoP.due && creadoP.due >= new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }), creadoP ? String(creadoP.due) : '-');
+  ok('menú de plantillas se cierra tras usar', !(await page.evaluate(() => document.querySelector('#plant-menu').classList.contains('on'))));
   ok('sin errores JS en la página', errs.length === 0, errs.join(' | '));
   console.log(fallos ? `UI-NUEVA CON ${fallos} FALLOS` : 'UI-NUEVA OK');
 } finally {

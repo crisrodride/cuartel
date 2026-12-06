@@ -71,6 +71,13 @@
   #modal label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); margin-bottom: 10px; }
   #modal input, #modal select { display: block; width: 100%; margin-top: 4px; font-size: 14px; }
   #modal .pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  #plant-env { position: relative; display: inline-flex; }
+  .plant-menu { display: none; position: absolute; top: calc(100% + 6px); right: 0; min-width: 240px; max-width: 320px; background: var(--sup); border: 1px solid var(--borde); border-radius: 12px; box-shadow: 0 14px 40px rgba(15,23,42,.22); padding: 6px; z-index: 60; }
+  .plant-menu.on { display: block; }
+  .plant-menu .p-item { padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
+  .plant-menu .p-item:hover { background: var(--pri-soft, rgba(240,104,92,.09)); }
+  .plant-menu .p-item small { display: block; color: var(--mut); font-size: 11px; margin-top: 2px; }
+  .plant-menu .p-vac { padding: 8px 10px; font-size: 12px; color: var(--mut); }
   .cand { font-size: 11px; margin-right: 3px; opacity: .75; }
   .dep { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
   .f-cab { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--blando); position: sticky; top: 0; background: var(--sup); }
@@ -162,6 +169,7 @@
     <button class="ic" onclick="sincronizarAhora().then(cargar).catch(e=>toast('Sync falló: '+e.message))" title="Sincronizar con Asana">⟳</button>
     <button class="ic" onclick="cambiarTema()" title="Claro / oscuro">◐</button>
     <button class="ic" id="avisos" onclick="activarAvisos()" title="Avisos push en este dispositivo">🔔</button>
+    <span id="plant-env"><button class="bt" id="btn-plant" onclick="togglePlantillas(event)" title="Crear desde plantilla" style="display:none">📋&#8201;Plantilla ▾</button><div class="plant-menu" id="plant-menu"></div></span>
     <button class="bt pri" id="btn-nueva" onclick="abrirNueva()" title="Nueva tarea (tecla n)" style="display:none">+ Tarea</button>
     <a class="ic" href="/variante/b" title="Ver variante B" style="text-decoration:none;color:inherit">B</a>
   </div>
@@ -195,7 +203,27 @@ const FILTRO_OK = (t) => {
 };
 const guardar = () => localStorage.setItem('matriz-a', JSON.stringify(ST));
 
-async function cargar() { B = await api('/api/board'); if ($('#quien')) $('#quien').textContent = B.quien ? '· ' + B.quien : ''; pintar(); }
+async function cargar() { B = await api('/api/board'); if ($('#quien')) $('#quien').textContent = B.quien ? '· ' + B.quien : ''; pintar(); if (B.usuario && B.usuario.admin) cargarPlantillas(); }
+// ---- plantillas de tareas (recetarios propios) ----
+let PLANTILLAS = [];
+async function cargarPlantillas() {
+  try { const r = await api('/api/plantillas'); PLANTILLAS = r.plantillas || []; const bp = $('#btn-plant'); if (bp) bp.style.display = PLANTILLAS.length ? '' : 'none'; if ($('#plant-menu')?.classList.contains('on')) pintaMenuPlantillas(); } catch { /* sin plantillas, sin drama */ }
+}
+function pintaMenuPlantillas() {
+  const m = $('#plant-menu');
+  m.innerHTML = PLANTILLAS.length
+    ? PLANTILLAS.map((p, i) => `<div class="p-item" onclick="usarPlantilla(${i})"><div><b>${esc(p.nombre)}</b><small>${esc(p.proyecto)}${p.seccion ? ' · ' + esc(p.seccion) : ''} · ${p.subtareas.length} subtarea${p.subtareas.length === 1 ? '' : 's'}${p.dias != null ? ' · +' + p.dias + 'd' : ''}</small></div></div>`).join('')
+    : '<div class="p-vac">Sin plantillas todavía</div>';
+}
+function togglePlantillas(e) { e.stopPropagation(); const m = $('#plant-menu'); pintaMenuPlantillas(); m.classList.toggle('on'); }
+async function usarPlantilla(i) {
+  const p = PLANTILLAS[i]; if (!p) return;
+  const t = window.prompt('Título de la tarea (o deja el de la plantilla)', p.nombre);
+  if (t === null) return;
+  $('#plant-menu').classList.remove('on');
+  try { const r = await api('/api/plantillas/usar', { method: 'POST', body: JSON.stringify({ nombre: p.nombre, titulo: t }) }); toast(`Creada «${r.nombre}» con ${r.subtareas} subtareas`); await cargar(); } catch (e) { toast('Error: ' + e.message); }
+}
+document.addEventListener('click', (e) => { const m = $('#plant-menu'); if (m?.classList.contains('on') && !e.target.closest('#plant-env')) m.classList.remove('on'); });
 
 function pestanas() {
   const mias = B.tareas.filter((t) => t.mia ?? t.asignado === B.usuario);
@@ -475,6 +503,7 @@ async function addSub() {
 }
 // atajos de teclado: / buscar · j/k mover · Enter ficha · s sincronizar · Esc cerrar
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('#plant-menu')?.classList.contains('on')) { $('#plant-menu').classList.remove('on'); return; }
   if (e.key === 'Escape' && $('#modal')?.classList.contains('on')) { cerrarNueva(); return; }
   if (e.key === 'Escape' && FICHA) { cerrarFicha(); return; }
   const el = e.target;

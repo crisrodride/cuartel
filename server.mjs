@@ -446,6 +446,44 @@ const server = await import('node:http').then(({ createServer }) => createServer
       await syncSegura().catch(() => {}); // la nueva entra en el espejo con su gid real
       return send(res, 200, { ok: true, gid: nueva.gid, nombre: nueva.name });
     }
+    // ---------- plantillas: recetarios propios en config.json ----------
+    if (p === '/api/plantillas' && req.method === 'GET') {
+      return send(res, 200, { plantillas: CFG.plantillas || [] });
+    }
+    if (p === '/api/plantillas' && req.method === 'POST') {
+      const u2 = usuarioActual(req);
+      if (!u2?.admin) return send(res, 403, { error: 'solo el admin edita plantillas' });
+      const { plantillas } = await cuerpo(req);
+      if (!Array.isArray(plantillas)) return send(res, 400, { error: 'plantillas debe ser un array' });
+      const limpia = plantillas.slice(0, 24).map((x) => ({
+        nombre: String(x?.nombre || '').trim().slice(0, 80),
+        proyecto: String(x?.proyecto || '').trim().slice(0, 80),
+        seccion: x?.seccion ? String(x.seccion).trim().slice(0, 80) : null,
+        dias: Number.isFinite(Number(x?.dias)) && Number(x.dias) >= 0 ? Math.round(Number(x.dias)) : null,
+        subtareas: (Array.isArray(x?.subtareas) ? x.subtareas : []).map((s) => String(s).trim().slice(0, 120)).filter(Boolean).slice(0, 15),
+      })).filter((x) => x.nombre && x.proyecto);
+      CFG.plantillas = limpia;
+      try { fs.writeFileSync(CFG_PATH, JSON.stringify(CFG, null, 2) + '\n'); } catch { /* config de solo lectura: vive en memoria */ }
+      return send(res, 200, { ok: true, plantillas: limpia });
+    }
+    if (p === '/api/plantillas/usar' && req.method === 'POST') {
+      const u2 = usuarioActual(req);
+      if (!u2?.admin) return send(res, 403, { error: 'solo el admin crea tareas' });
+      const { nombre, titulo } = await cuerpo(req);
+      const pl = (CFG.plantillas || []).find((x) => x.nombre === String(nombre || '').trim());
+      if (!pl) return send(res, 404, { error: 'plantilla no existe' });
+      const proy = (await fuente.projects()).find((x) => String(x.name).toLowerCase() === String(pl.proyecto).trim().toLowerCase());
+      if (!proy) return send(res, 400, { error: `proyecto no conocido (${pl.proyecto})` });
+      const due = pl.dias != null ? new Date(Date.now() + pl.dias * 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }) : null;
+      const tituloFinal = (String(titulo || '').trim() || pl.nombre).slice(0, 200);
+      let nueva;
+      try { nueva = await fuente.createTask({ nombre: tituloFinal, proyecto_gid: proy.gid, due, seccion: pl.seccion || null }); }
+      catch (e) { return send(res, 502, { error: 'Asana: ' + String(e?.message || e).slice(0, 160) }); }
+      let subs = 0;
+      for (const s of pl.subtareas || []) { try { await fuente.addSubtask(nueva.gid, s); subs++; } catch { break; } }
+      await syncSegura().catch(() => {});
+      return send(res, 200, { ok: true, gid: nueva.gid, nombre: tituloFinal, subtareas: subs });
+    }
     // responsables (campo Cuartel): solo espejo local, Asana no lo soporta en plan gratis
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/responsables$/)) && req.method === 'POST') {
       const { responsables } = await cuerpo(req);
