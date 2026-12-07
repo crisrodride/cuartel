@@ -189,9 +189,10 @@ try {
   // variantes de vista: se sirven y llaman al mismo /api/board
   const va = await fetch('http://localhost:8881/variante/a');
   const vaTxt = await va.text();
-  check('variante A se sirve', va.status === 200 && vaTxt.includes('/api/board') && vaTxt.includes('/variante/comun.js'), String(va.status));
+  check('la app se sirve en / y /variante/a', va.status === 200 && vaTxt.includes('/api/board') && vaTxt.includes('/variante/comun.js'), String(va.status));
   const vc = await fetch('http://localhost:8881/variante/comun.js');
-  check('variante B y comun.js se sirven', (await fetch('http://localhost:8881/variante/b')).status === 200 && vc.status === 200 && (await vc.text()).includes('/api/tarea/'), String(vc.status));
+  const vb = await fetch('http://localhost:8881/variante/b', { redirect: 'manual' });
+  check('ya no hay variante B: redirige a / y comun.js vive', vb.status === 302 && vb.headers.get('location') === '/' && vc.status === 200 && (await vc.text()).includes('/api/tarea/'), `b=${vb.status} comun=${vc.status}`);
 
   // P2-5: auth con clave que lleva ':' en el password
   fs.writeFileSync(path.join(SDATA, 'auth.txt'), 'carda:to:ken\n');

@@ -289,14 +289,14 @@ const server = await import('node:http').then(({ createServer }) => createServer
       return quiereJson ? send(res, 401, { error: 'no autenticado' }) : send(res, 302, '', 'text/plain', { Location: '/login' });
     }
 
-    // la raíz sirve ya la variante A elegida por Cristian; la vista vieja queda en /antigua
-    if (req.method === 'GET' && (p === '/' || p === '/antigua')) {
-      const f = p === '/antigua' ? 'index.html' : path.join('variantes', 'a-tabla.html');
-      return send(res, 200, fs.readFileSync(path.join(HERE, f)), 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
+    // una sola app (variantes/a-tabla.html): las vistas son pestañas, no variantes; lo viejo redirige a /
+    if (req.method === 'GET' && (p === '/antigua' || p === '/variante/b')) return send(res, 302, '', 'text/plain', { Location: '/' });
+    if (req.method === 'GET' && p === '/') {
+      return send(res, 200, fs.readFileSync(path.join(HERE, 'variantes', 'a-tabla.html')), 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
     }
-    // variantes de vista (A tabla, B tablero) para elegir antes de rehacer index.html; mismo /api/board
-    if (req.method === 'GET' && /^\/variante\/(a|b|comun\.css|comun\.js)$/.test(p)) {
-      const f = { a: 'a-tabla.html', b: 'b-tablero.html' }[p.slice(10)] || p.slice(10);
+    // assets compartidos de la vista (CSS/JS); ya no hay A/B
+    if (req.method === 'GET' && /^\/variante\/(a|comun\.css|comun\.js)$/.test(p)) {
+      const f = p === '/variante/a' ? 'a-tabla.html' : p.slice(10);
       const tipo = f.endsWith('.css') ? 'text/css; charset=utf-8' : f.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8';
       return send(res, 200, fs.readFileSync(path.join(HERE, 'variantes', f)), tipo, { 'Cache-Control': 'no-cache' });
     }
