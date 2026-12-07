@@ -466,6 +466,24 @@ function soltarTablero(ev, estado) {
   const t = B.tareas.find((x) => x.gid === gid);
   if (gid && t && (t.estado || 'Sin empezar') !== estado) cambiaEstado(gid, estado);
 }
+async function soltarCuadrante(ev, i) {
+  ev.preventDefault();
+  const gid = ev.dataTransfer.getData('text/plain');
+  const t = B.tareas.find((x) => x.gid === gid);
+  if (!gid || !t || cuadranteDe(t.seccion) === i) return;
+  try {
+    const r = await api(`/api/tarea/${gid}/cuadrante`, { method: 'POST', body: JSON.stringify({ cuadrante: i }) });
+    toast(r.igual ? 'Ya estaba ahí' : `Movida a «${r.seccion}»`);
+    await cargar();
+  } catch (e) { toast('Error: ' + e.message); }
+}
+// mismo reparto de cuadrantes que el server (secciones con variantes de nombre)
+function cuadranteDe(sec) {
+  const s = (sec || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const urg = /urgente/.test(s) && !/no\s*urgente/.test(s);
+  const imp = /importante/.test(s) && !/no\s*importante/.test(s);
+  return urg && imp ? 0 : imp ? 1 : urg ? 2 : 3;
+}
 function pintarTablero(filtra) {
   const card = (t, conChk = true) => `<div class="kcard${t.vencida ? ' venc' : ''}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${t.gid}')" onclick="abrirFicha('${t.gid}')">
     <div class="k-tit">${conChk ? `<button class="chk" title="Hecha" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button>` : ''}<span class="t" title="Abrir ficha">${t.bloqueada ? '🔒' : ''}${esc(t.nombre)}</span></div>
@@ -473,17 +491,21 @@ function pintarTablero(filtra) {
     ${ST.vista === 'decide' ? `<div class="k-dec"><button class="bt pri" onclick="event.stopPropagation();decide('${t.gid}','aprobado')">✓ Aprobar</button><button class="bt" onclick="event.stopPropagation();decide('${t.gid}','cambios')">Cambios</button><button class="bt pel" onclick="event.stopPropagation();decide('${t.gid}','rechazado')">✗</button></div>` : ''}
   </div>`;
   let cols = [];
-  if (ST.vista === 'matriz') cols = B.matriz.map((c, i) => ({ titulo: c.seccion, ts: filtra(c.tareas), cls: i === 0 ? 'rojo' : '' }));
+  if (ST.vista === 'matriz') cols = B.matriz.map((c, i) => ({ titulo: c.seccion, ts: filtra(c.tareas), cls: i === 0 ? 'rojo' : '', cuadrante: i }));
   else if (ST.vista === 'decide') cols = [{ titulo: 'Bloqueado por Cristian', ts: filtra(B.bloqueados) }];
   else if (ST.vista === 'hechas') cols = [{ titulo: 'Hechas', ts: filtra(B.hechas || []).slice(0, 60) }];
-  else if (ST.vista === 'proyectos') cols = B.proyectos.map((p) => ({ titulo: p.nombre, ts: filtra(B.tareas.filter((t) => t.proyecto === p.nombre)) }));
+  else if (ST.vista === 'proyectos') {
+    cols = B.proyectos.map((p) => ({ titulo: p.nombre, ts: filtra(B.tareas.filter((t) => t.proyecto === p.nombre)) }));
+    const sinP = filtra(B.tareas.filter((t) => !t.proyecto));
+    if (sinP.length) cols.push({ titulo: 'Sin proyecto', ts: sinP });
+  }
   else {
     let lista = ST.vista === 'mis' || ST.soloMias ? B.tareas.filter((t) => t.mia ?? t.asignado === B.usuario) : B.tareas;
     lista = filtra(lista);
     cols = ESTADOS_UI.map((e) => ({ titulo: e, ts: lista.filter((t) => (t.estado || 'Sin empezar') === e), estado: e }));
   }
   const col = (c) => `<div class="kcol${c.cls ? ' ' + c.cls : ''}" data-col="${esc(c.titulo)}"><div class="kcol-cab">${esc(c.titulo)} <span class="cnt">${c.ts.length}</span></div>
-    <div class="kcol-body" ${c.estado ? `ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="this.classList.remove('drop');soltarTablero(event, '${c.estado}')"` : ''}>${c.ts.length ? c.ts.map((t) => card(t, ST.vista !== 'hechas' && ST.vista !== 'decide')).join('') : `<div class="vacio-txt2">${c.estado ? 'Suelta aquí' : 'Vacío'}</div>`}</div></div>`;
+    <div class="kcol-body" ${c.cuadrante != null ? `ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="this.classList.remove('drop');soltarCuadrante(event, ${c.cuadrante})"` : c.estado ? `ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="this.classList.remove('drop');soltarTablero(event, '${c.estado}')"` : ''}>${c.ts.length ? c.ts.map((t) => card(t, ST.vista !== 'hechas' && ST.vista !== 'decide')).join('') : `<div class="vacio-txt2">${c.estado || c.cuadrante != null ? 'Suelta aquí' : 'Vacío'}</div>`}</div></div>`;
   const extra = ST.vista === 'hechas' && (B.hechas || []).length > 60 ? `<div class="kcol"><div class="kcol-cab">…</div><div class="kcol-body"><div class="vacio-txt2">+${(B.hechas || []).length - 60} más (usa la lista)</div></div></div>` : '';
   return `<div class="ktab">${cols.map(col).join('')}${extra}</div>`;
 }
@@ -666,7 +688,7 @@ async function addSub() {
   const i = $('#st-nombre'); if (!i.value.trim()) return;
   try { await api(`/api/tarea/${FICHA}/subtarea`, { method: 'POST', body: JSON.stringify({ nombre: i.value }) }); i.value = ''; await pintarFicha(); } catch (e) { toast('Error: ' + e.message); }
 }
-// atajos de teclado: / buscar · j/k mover · Enter ficha · s sincronizar · Esc cerrar
+// atajos de teclado: / buscar · j/k mover · Enter ficha · s sincronizar · n nueva · t tablero · Esc cerrar
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#plant-menu')?.classList.contains('on')) { $('#plant-menu').classList.remove('on'); return; }
   if (e.key === 'Escape' && $('#modal')?.classList.contains('on')) { cerrarNueva(); return; }
@@ -680,6 +702,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '/') { const s = $('#barra input[type=search]'); if (s) { e.preventDefault(); s.focus(); s.select(); } return; }
   if (e.key === 's') { e.preventDefault(); sincronizarAhora().then(cargar).catch((err) => toast('Sync falló: ' + err.message)); return; }
   if (e.key === 'n') { e.preventDefault(); abrirNueva(); return; }
+  if (e.key === 't' && MODO_TAB.includes(ST.vista)) { e.preventDefault(); setModo(ST.modo === 'tablero' ? 'lista' : 'tablero'); return; }
   if (e.key === 'j' || e.key === 'k') { e.preventDefault(); moverSel(e.key === 'j' ? 1 : -1); return; }
   if (e.key === 'Enter') { const s = $('.fila.sel'); if (s) abrirFicha(s.dataset.gid); }
 });

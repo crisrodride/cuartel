@@ -176,6 +176,32 @@ try {
   ok('Decide tablero: Aprobar retira la tarjeta', decDespues === decAntes - 1, decAntes + '→' + decDespues);
   await page.click('.vto .vbt:has-text("Lista")');
   await page.waitForTimeout(400);
+  // ---- arrastrar entre cuadrantes en el tablero de Matriz ----
+  await page.click('#pest button:has-text("Matriz")');
+  await page.waitForTimeout(400);
+  await page.click('.vto .vbt:has-text("Tablero")');
+  await page.waitForTimeout(600);
+  const colsQ = ['Urgente e importante', 'Importante no urgente', 'Urgente no importante', 'No urgente, no importante'];
+  let src = -1;
+  for (let i = 0; i < 4; i++) if ((await page.locator(`.kcol[data-col="${colsQ[i]}"] .kcard`).count()) > 0) { src = i; break; }
+  ok('Matriz tablero: tarjetas repartidas en cuadrantes', src >= 0, 'primera col con cartas=' + src);
+  const tgt = src === 0 ? 3 : 0;
+  const tit = (await page.locator(`.kcol[data-col="${colsQ[src]}"] .kcard .t`).first().textContent()).trim();
+  await page.evaluate(([s, t]) => {
+    const dt = new DataTransfer();
+    const card = document.querySelector(`${s} .kcard`);
+    card.dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true }));
+    const body = document.querySelector(`${t} .kcol-body`);
+    body.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true }));
+    body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true }));
+  }, [`[data-col="${colsQ[src]}"]`, `[data-col="${colsQ[tgt]}"]`]);
+  await page.waitForTimeout(2500);
+  const movida = await page.locator(`.kcol[data-col="${colsQ[tgt]}"] .kcard .t`, { hasText: tit }).count();
+  ok('Matriz tablero: arrastrar mueve la tarea de cuadrante (Asana)', movida > 0, `«${tit.slice(0, 40)}» → ${colsQ[tgt]}`);
+  // ---- atajo t alterna lista/tablero ----
+  await page.keyboard.press('t');
+  await page.waitForTimeout(500);
+  ok('atajo t vuelve a lista', (await page.locator('.fila').count()) > 0);
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
   ok('sin errores JS en la página', errs.length === 0, errs.join(' | '));

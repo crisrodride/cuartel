@@ -187,6 +187,14 @@ const autenticado = (req) => NOAUTH || basicOk(req) || !!sesiona(cookieDe(req));
 const usuarioActual = (req) => userPorId(sesiona(cookieDe(req))) || (NOAUTH ? ADMIN : null);
 // Visibilidad: 'completa' lo ve todo; 'limitada' solo sus proyectos y lo asignado a sus alias de Asana
 const esProyecto = (t, cfg) => !!cfg && (t.proyecto === cfg || (t.proyecto || '').toLowerCase().includes(String(cfg).toLowerCase()));
+// las secciones reales del proyecto Matriz tienen nombres con variantes/duplicados:
+// se clasifican por palabras clave, no por nombre exacto de config
+function cuadranteDeSec(sec) {
+  const s = (sec || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const urg = /urgente/.test(s) && !/no\s*urgente/.test(s);
+  const imp = /importante/.test(s) && !/no\s*importante/.test(s);
+  return urg && imp ? 0 : imp ? 1 : urg ? 2 : 3;
+}
 const esAsignado = (u, t) => (u.asana || []).some((n) => (t.asignado || '').toLowerCase().includes(String(n).toLowerCase()));
 const visible = (u, t) => u.vista !== 'limitada' || esAsignado(u, t) || (u.proyectos || []).some((p) => esProyecto(t, p));
 
@@ -213,14 +221,7 @@ function board(usuario) {
   const bloqueadas = new Set(paresDep.filter((d) => gidsAbiertos.has(d.task_gid) && gidsAbiertos.has(d.dep_gid)).map((d) => d.task_gid));
   const conBandera = abiertas.map((t) => ({ ...t, vencida: !!t.due && t.due < hoy(), mia: esAsignado(u, t), bloqueada: bloqueadas.has(t.gid) }));
   const porSeccion = (proy, secc) => abiertas.filter((t) => esProyecto(t, proy) && (t.seccion === secc || (t.seccion || '').toLowerCase().includes((secc || '').toLowerCase())));
-  // las secciones reales del proyecto Matriz tienen nombres con variantes/duplicados:
-  // se clasifican por palabras clave, no por nombre exacto de config
-  const cuadranteDe = (sec) => {
-    const s = (sec || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const urg = /urgente/.test(s) && !/no\s*urgente/.test(s);
-    const imp = /importante/.test(s) && !/no\s*importante/.test(s);
-    return urg && imp ? 0 : imp ? 1 : urg ? 2 : 3;
-  };
+  const cuadranteDe = cuadranteDeSec;
   const matriz = (CFG.cuadrantes || []).map((s) => ({ seccion: s, tareas: [] }));
   for (const t of conBandera) if (esProyecto(t, CFG.proyectoMatriz)) matriz[cuadranteDe(t.seccion)].tareas.push(t);
   const top3 = matriz[0]?.tareas.slice(0, 3).map((t) => t.gid) ?? [];
@@ -514,6 +515,23 @@ const server = await import('node:http').then(({ createServer }) => createServer
         .run(m[1], t.nombre, decision, nota || null, new Date().toISOString());
       await syncSegura().catch(() => {}); // si la sync de después falla, la decisión ya está escrita: se ve en last_sync_error
       return send(res, 200, { ok: true, decision, tarea: t.nombre });
+    }
+    // mover tarea de cuadrante en la Matriz: arrastrar en el tablero → sección de Asana
+    if ((m = p.match(/^\/api\/tarea\/([^/]+)\/cuadrante$/)) && req.method === 'POST') {
+      const { cuadrante } = await cuerpo(req);
+      const idx = Number(cuadrante);
+      if (![0, 1, 2, 3].includes(idx)) return send(res, 400, { error: 'cuadrante ha de ser 0-3' });
+      const t = db.prepare('SELECT * FROM tareas WHERE gid=?').get(m[1]);
+      if (!t) return send(res, 404, { error: 'tarea no está en el espejo (sincroniza)' });
+      if (!t.proyecto_gid) return send(res, 400, { error: 'tarea sin proyecto en Asana' });
+      const secs = await fuente.sections(t.proyecto_gid);
+      const candidatas = secs.filter((x) => cuadranteDeSec(x.name) === idx);
+      if (!candidatas.length) return send(res, 404, { error: `no hay sección de cuadrante ${idx} en el proyecto` });
+      const objetivo = (CFG.cuadrantes && candidatas.find((x) => x.name === CFG.cuadrantes[idx])) || candidatas[0];
+      if (objetivo.name === t.seccion) return send(res, 200, { ok: true, seccion: objetivo.name, igual: true });
+      await fuente.moveSection(m[1], t.proyecto_gid, objetivo.name);
+      await syncSegura().catch(() => {});
+      return send(res, 200, { ok: true, seccion: objetivo.name });
     }
     // cola de decisiones para los agentes: qué he aprobado y aún no han recogido
     if (req.method === 'GET' && p === '/api/decisiones') {
