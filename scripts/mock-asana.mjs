@@ -6,7 +6,7 @@ import { demoFuente } from '../fixtures-demo.mjs';
 const f = demoFuente();
 const PORT = Number(process.env.MOCK_PORT || 8999);
 
-const send = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+const send = (res, code, obj, extra = {}) => { res.writeHead(code, { 'Content-Type': 'application/json', ...extra }); res.end(JSON.stringify(obj)); };
 
 createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -15,6 +15,10 @@ createServer(async (req, res) => {
   if (req.method !== 'GET') body = await new Promise((ok) => { let s = ''; req.on('data', (c) => (s += c)); req.on('end', () => ok(JSON.parse(s || '{}'))); });
   let m;
   if (req.method === 'GET' && p === '/users/me') return send(res, 200, { data: await f.me() });
+  // webhooks: el panel se registra al arrancar; el mock los guarda en memoria
+  if (p === '/webhooks' && req.method === 'GET') return send(res, 200, { data: globalThis.__wh = globalThis.__wh || [], next_page: null });
+  if (p === '/webhooks' && req.method === 'POST') { const gid = String((globalThis.__wh = globalThis.__wh || []).length + 1); globalThis.__wh.push({ gid, target: body?.data?.target || body?.data?.path }); return send(res, 200, { data: { gid } }, { 'X-Hook-Secret': 'mocksec-' + gid }); }
+  if ((m = p.match(/^\/webhooks\/(\S+)$/)) && req.method === 'DELETE') { globalThis.__wh = (globalThis.__wh || []).filter((x) => x.gid !== m[1]); return send(res, 200, { data: {} }); }
   if (req.method === 'GET' && p === '/projects') return send(res, 200, { data: await f.projects() });
   if ((m = p.match(/^\/workspaces\/([^/]+)\/tags$/))) {
     if (req.method === 'GET') return send(res, 200, { data: await f.tags(), next_page: null });

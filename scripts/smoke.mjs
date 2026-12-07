@@ -35,11 +35,31 @@ function check(nombre, cond, detalle = '') {
 try {
   arrancar('node', ['scripts/mock-asana.mjs'], { MOCK_PORT: '8999' });
   await sleep(600);
-  arrancar('node', ['server.mjs'], { PORT: '8881', MATRIZ_NOAUTH: '1', MATRIZ_DB: DB, MATRIZ_DATA: SDATA, ASANA_TOKEN: 'smoke', ASANA_API: 'http://localhost:8999/1.0' });
+  arrancar('node', ['server.mjs'], { PORT: '8881', MATRIZ_NOAUTH: '1', MATRIZ_DB: DB, MATRIZ_DATA: SDATA, ASANA_TOKEN: 'smoke', ASANA_API: 'http://localhost:8999/1.0', WEBHOOK_SECRETO: 'smokewh' });
   await sleep(1200);
 
   const est = await get('http://localhost:8881/api/estado');
   check('estado ok', est.ok === true && est.modo === 'real', JSON.stringify(est));
+
+  // webhook de Asana: auto-alta + secreto + handshake + sync disparado por aviso.
+  // El registro es asíncrono (uno por proyecto, con pausa entre ellos): se sondea hasta que aparezca.
+  let wh = est.webhook;
+  for (let i = 0; i < 40 && !wh?.gid; i++) { await sleep(250); wh = (await get('http://localhost:8881/api/estado')).webhook; }
+  check('webhook auto-registrado al arrancar', !!wh?.gid, JSON.stringify(wh));
+  check('un webhook por proyecto (8 en el mock)', (wh?.gids || 0) >= 8, JSON.stringify(wh));
+  // aviso real (events + webhook) con secreto malo -> 401; cuerpo {} con secreto es handshake de alta
+  const rWhMal = await fetch('http://localhost:8881/webhook/asana', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hook-secret': 'el-que-sea' }, body: JSON.stringify({ events: [], webhook: { gid: '9' } }) });
+  check('webhook con secreto malo -> 401', rWhMal.status === 401, String(rWhMal.status));
+  const rWhHand = await fetch('http://localhost:8881/webhook/asana', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hook-secret': 'smokewh' }, body: JSON.stringify({ webhook: { x_hook_response_required: true } }) });
+  check('handshake devuelve su X-Hook-Secret', rWhHand.status === 200 && rWhHand.headers.get('x-hook-secret') === 'smokewh', `${rWhHand.status} ${rWhHand.headers.get('x-hook-secret')}`);
+  // forma real de Asana (7-dic): POST con cuerpo {} y un secreto nuevo -> 200 con ese mismo secreto devuelto
+  const rWhHandReal = await fetch('http://localhost:8881/webhook/asana', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hook-secret': 'secreto-de-asana' }, body: '{}' });
+  check('handshake real (cuerpo {} + secreto nuevo) lo devuelve', rWhHandReal.status === 200 && rWhHandReal.headers.get('x-hook-secret') === 'secreto-de-asana', `${rWhHandReal.status} ${rWhHandReal.headers.get('x-hook-secret')}`);
+  const syncAntes = (await get('http://localhost:8881/api/estado')).synced_at;
+  await fetch('http://localhost:8881/webhook/asana', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hook-secret': 'smokewh' }, body: JSON.stringify({ events: [] }) });
+  await sleep(2600);
+  const estWh = await get('http://localhost:8881/api/estado');
+  check('aviso del webhook dispara un sync', estWh.synced_at !== syncAntes && !!estWh.webhook?.ultimo_aviso, `${syncAntes} -> ${estWh.synced_at}`);
 
   const s = await post('http://localhost:8881/api/sync');
   check('sync trae tareas', s.total >= 25, JSON.stringify(s));

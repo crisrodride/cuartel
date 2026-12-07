@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHash, createHmac } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import Database from 'better-sqlite3';
 import * as webpush from 'web-push'; // v3+: exports nombrados, sin default
 import { crearFuente } from './asana.mjs';
@@ -88,9 +88,71 @@ const ASANA_BASE = process.env.ASANA_API || 'https://app.asana.com/api/1.0';
 let fuente = crearFuente({ token: process.env.ASANA_TOKEN || leerToken(), base: ASANA_BASE, workspace: CFG.workspace || undefined });
 let usuario = fuente.modo === 'demo' ? 'demo' : null;
 
-// mutex casero: temporizador + botón + post-decisión no lanzan dos syncs a la vez
+// mutex casero: temporizador + botón + post-decisión + webhook no lanzan dos syncs a la vez
 let syncando = null;
 const syncSegura = () => { if (!syncando) syncando = sync().finally(() => { syncando = null; }); return syncando; };
+
+// ---------- webhook de Asana: aviso instantáneo en vez de esperar al temporizador ----------
+// El plan gratis deja crear webhooks; el recurso target es el workspace entero (una sola suscripción).
+// Handshake: el PRIMER aviso trae x_hook_response_required y hay que responder devolviendo la cabecera X-Hook-Secret.
+const WEBHOOK_RUTA = '/webhook/asana';
+if (!process.env.WEBHOOK_SECRETO && !getMeta('webhook_secreto')) setMeta('webhook_secreto', randomBytes(16).toString('hex'));
+const WEBHOOK_SECRETO = process.env.WEBHOOK_SECRETO || getMeta('webhook_secreto');
+// Verificado contra la API real (7-dic): Asana IGNORA el `secret` que mandas; genera uno por webhook y
+// lo entrega en el handshake. Con un webhook por proyecto hay varios secretos vivos -> set de válidos.
+const WEBHOOK_SECRETOS = new Set([process.env.WEBHOOK_SECRETO || getMeta('webhook_secreto'), ...(JSON.parse(getMeta('webhook_secretos') || '[]'))].filter(Boolean));
+const adoptarSecreto = (s) => { if (!s || WEBHOOK_SECRETOS.has(s)) return; WEBHOOK_SECRETOS.add(s); setMeta('webhook_secretos', JSON.stringify([...WEBHOOK_SECRETOS].slice(-24))); };
+const webhookUrl = () => (CFG.publicUrl || 'https://matriz.solvex.works').replace(/\/$/, '') + WEBHOOK_RUTA;
+// rafaguita de avisos (crear tarea dispara 2-3) -> un solo sync tras 1,2 s en calma
+let webhookTemporizador = null;
+const syncPorWebhook = () => {
+  clearTimeout(webhookTemporizador);
+  webhookTemporizador = setTimeout(() => syncSegura().catch((e) => console.error('[matriz] sync-webhook:', e.message)), 1200);
+};
+async function asanaJson(method, p, body, conCabeceras = false) {
+  const tok = process.env.ASANA_TOKEN || leerToken();
+  const res = await fetch(ASANA_BASE + p, {
+    method,
+    headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(15000),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`${method} ${p} -> ${res.status} ${JSON.stringify(j).slice(0, 160)}`);
+  return conCabeceras ? { j, hookSecret: res.headers.get('x-hook-secret') } : j;
+}
+// Idempotente: borra los nuestros y crea UNO POR PROYECTO. Comprobado contra la API real (7-dic): el
+// webhook de workspace entero exige filtros whitelisted que el plan gratis no pasa (400), y el secreto que
+// mandas se ignora (Asana genera uno por webhook). Con un webhook por proyecto el handshake pasa limpio.
+async function registrarWebhook() {
+  if (fuente.modo !== 'real' || !CFG.workspace) return null;
+  const url = webhookUrl();
+  // ojo: /webhooks sin `workspace` da 400 ("You should specify one of workspace"); hay que pasarlo o no lista ni borra
+  const viejos = await asanaJson('GET', `/webhooks?workspace=${encodeURIComponent(String(CFG.workspace))}&per_page=100`).catch(() => ({ data: [] }));
+  for (const w of viejos.data || []) if ((w.target || w.path) === url) await asanaJson('DELETE', `/webhooks/${w.gid}`).catch(() => {});
+  const projs = (await asanaJson('GET', `/projects?workspace=${encodeURIComponent(String(CFG.workspace))}&limit=100`).catch(() => ({ data: [] }))).data || [];
+  const gids = [];
+  for (const pr of projs) {
+    for (let intento = 0; ; intento++) {
+      try {
+        const r = await asanaJson('POST', '/webhooks', { data: { target: url, resource: String(pr.gid) } }, true);
+        if (r.hookSecret) adoptarSecreto(r.hookSecret); // por si el POST /webhooks responde antes de que entre el handshake
+        if (r.j?.data?.gid) gids.push(String(r.j.data.gid));
+        break;
+      } catch (e) {
+        // borrar webhooks en Asana es asíncrono: el POST justo detrás puede ver aún el viejo -> 403 Duplicated
+        if (intento === 0 && /Duplicated/i.test(String(e.message))) { await new Promise((r) => setTimeout(r, 2500)); continue; }
+        console.log(`[matriz] webhook «${pr.name}»: ${String(e.message).slice(0, 110)}`);
+        break;
+      }
+    }
+    await new Promise((r) => setTimeout(r, 150)); // no abofetear la API
+  }
+  setMeta('webhook_gids', JSON.stringify(gids));
+  setMeta('webhook_gid', gids[0] || '');
+  console.log(`[matriz] webhooks registrados ${gids.length}/${projs.length} -> ${url}`);
+  return gids[0] || null;
+}
 
 async function sync() {
   try {
@@ -350,6 +412,31 @@ const server = await import('node:http').then(({ createServer }) => createServer
       return send(res, 200, paginaForm(`<p style="font-size:19px">✅ Recibido: <b>${escHtml(titulo)}</b></p><p>En «${escHtml(f.proyecto)}"${f.seccion ? ` / ${escHtml(f.seccion)}` : ''}. <a href="/f/${f.slug}">Meter otra</a> · <a href="/">Cuartel</a></p>`));
     }
 
+    // webhook de Asana entra SIN cookie (Asana no la manda); se protege con la cabecera X-Hook-Secret
+    if (p === WEBHOOK_RUTA && req.method === 'POST') {
+      const secreto = req.headers['x-hook-secret'];
+      const b = await cuerpo(req).catch(() => ({}));
+      // Comprobado contra la API real (7-dic): el handshake de alta es un POST con cuerpo {} y una
+      // cabecera X-Hook-Secret con un secreto que Asana genera (NO ecoa el `secret` del POST). Hay
+      // que devolversele en la respuesta y adoptarlo: es el que traerán luego las notificaciones.
+      const handshake = !!secreto && !Array.isArray(b?.events) && (Object.keys(b).length === 0 || !!b?.webhook);
+      console.log(`[matriz] webhook POST: x-hook-secret=${secreto ? secreto.slice(0, 8) + '…' : '(ninguna)'} handshake=${handshake} ok=${WEBHOOK_SECRETOS.has(secreto)} cuerpo=${JSON.stringify(b).slice(0, 120)}`);
+      if (handshake) {
+        adoptarSecreto(secreto); // Asana manda el suyo propio por cada webhook de alta: lo admitimos y le devolvemos
+        return send(res, 200, { ok: true }, 'application/json; charset=utf-8', { 'X-Hook-Secret': secreto || WEBHOOK_SECRETO });
+      }
+      // Asana manda además un keepalive periódico POST {"events":[]} SIN cabecera secreto: es un ping, se contesta 200.
+      if (!secreto && Array.isArray(b?.events) && b.events.length === 0) return send(res, 200, { ok: true, ping: true });
+      // Comprobado contra la API real (8-dic): las notificaciones de eventos llegan SIN cabecera
+      // X-Hook-Secret (sólo el handshake la trae). El cuerpo no manda datos de verdad —sólo dispara
+      // un sync que re-pulsa Asana con NUESTRO token—, así que aceptar eventos sin secreto es seguro
+      // (lo peor es un sync extra, ya con debounce). Con secreto presente sí exigimos que sea conocido.
+      if (secreto && !WEBHOOK_SECRETOS.has(secreto)) return send(res, 401, { ok: false, error: 'secreto no coincide' });
+      setMeta('webhook_ultimo_aviso', new Date().toISOString());
+      syncPorWebhook();
+      return send(res, 200, { ok: true });
+    }
+
     if (!autenticado(req)) {
       const quiereJson = p.startsWith('/api/');
       return quiereJson ? send(res, 401, { error: 'no autenticado' }) : send(res, 302, '', 'text/plain', { Location: '/login' });
@@ -367,7 +454,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
       return send(res, 200, fs.readFileSync(path.join(HERE, 'variantes', f)), tipo, { 'Cache-Control': 'no-cache' });
     }
     if (req.method === 'GET' && p === '/api/estado') {
-      return send(res, 200, { ok: true, modo: fuente.modo, usuario, synced_at: getMeta('synced_at'), last_sync_error: getMeta('last_sync_error') || null, tareas: db.prepare('SELECT COUNT(*) c FROM tareas').get().c, token_configurado: !!leerToken() });
+      return send(res, 200, { ok: true, modo: fuente.modo, usuario, synced_at: getMeta('synced_at'), last_sync_error: getMeta('last_sync_error') || null, tareas: db.prepare('SELECT COUNT(*) c FROM tareas').get().c, token_configurado: !!leerToken(), webhook: { url: webhookUrl(), gid: getMeta('webhook_gid') || null, gids: (JSON.parse(getMeta('webhook_gids') || '[]')).length, secretos: WEBHOOK_SECRETOS.size, ultimo_aviso: getMeta('webhook_ultimo_aviso') || null } });
     }
     if (req.method === 'POST' && p === '/api/sync') {
       const r = await syncSegura();
@@ -661,6 +748,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
       fs.writeFileSync(tokenPath, token.trim() + '\n', { mode: 0o600 });
       fuente = nueva;
       usuario = u?.name || null;
+      registrarWebhook().catch((e) => console.log('[matriz] webhook (al cambiar token):', e.message));
       const r = await sync().catch((e) => ({ error: String(e.message || e) }));
       return send(res, r.error ? 502 : 200, { ok: !r.error, usuario, ...r });
     }
@@ -682,6 +770,7 @@ server.listen(PORT, () => {
   console.log(`[matriz] :${PORT} modo=${fuente.modo} pid=${process.pid}`);
   if (fuente.modo === 'real') fuente.me().then((u) => { usuario = u?.name || null; }).catch(() => {});
   syncSegura().then((r) => console.log('[matriz] sync inicial', JSON.stringify(r))).catch((e) => console.error('[matriz] sync inicial FALLA:', e.message));
+  if (CFG.webhook !== false) registrarWebhook().catch((e) => console.log('[matriz] webhook no registrado:', e.message));
 });
 const intervalo = (CFG.minutosSync || 10) * 60e3;
 setInterval(() => syncSegura().catch((e) => console.error('[matriz] sync:', e.message)), intervalo);
