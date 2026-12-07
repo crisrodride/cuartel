@@ -96,6 +96,20 @@
   .res-row .n { font-variant-numeric: tabular-nums; color: var(--mut); min-width: 28px; text-align: right; font-weight: 600; }
   .res-row .n.rojo { color: var(--venc); }
   .vacio-txt2 { font-size: 13px; color: var(--mut); padding: 6px 0; }
+  .tl { padding-bottom: 20px; overflow-x: auto; }
+  .tl-row { display: flex; align-items: center; border-bottom: 1px solid var(--blando); min-width: 760px; }
+  .tl-row:hover { background: var(--fila-hover); }
+  .tl-cab { border-bottom: 1px solid var(--borde); }
+  .tl-cab small { color: var(--mut); font-size: 9px; text-align: center; flex: 1; min-width: 0; padding: 4px 0; overflow: hidden; }
+  .tl-cab small.mes { font-weight: 700; color: var(--tx); }
+  .tl-lab { flex: 0 0 210px; min-width: 0; font-size: 12.5px; padding: 7px 10px 7px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .tl-lab:hover { color: var(--pri); }
+  .tl-grid { position: relative; flex: 1; display: flex; height: 26px; align-items: center; }
+  .tl-bar { position: absolute; top: 6px; bottom: 6px; background: var(--pri); border-radius: 4px; opacity: .9; cursor: pointer; min-width: 4px; }
+  .tl-bar:hover { filter: brightness(1.08); }
+  .tl-bar.venc { background: var(--venc); opacity: .75; }
+  .tl-hoy { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--pri); z-index: 2; pointer-events: none; }
+  .tl-mas { font-size: 12px; color: var(--mut); padding: 8px 2px; }
   .cand { font-size: 11px; margin-right: 3px; opacity: .75; }
   .dep { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
   .f-cab { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--blando); position: sticky; top: 0; background: var(--sup); }
@@ -290,6 +304,7 @@ function pestanas() {
     ['todas', 'Todas', B.tareas.length, ''],
     ['cal', 'Calendario', B.tareas.filter((t) => t.due).length, ''],
     ['proyectos', 'Proyectos', B.proyectos.length, ''],
+    ['tl', 'Timeline', B.tareas.filter((t) => t.due).length, ''],
     ['res', 'Resumen', (B.hechas || []).filter((x) => ((x.completed_at || x.actualizado || '').slice(0, 10)) >= diaISO(-7)).length, ''],
     ['hechas', 'Hechas', (B.hechas || []).length, ''],
   ];
@@ -298,7 +313,7 @@ function pestanas() {
 
 function barra() {
   if (ST.vista === 'decide' || ST.vista === 'proyectos' || ST.vista === 'res') { $('#barra').innerHTML = ''; return; }
-  if (ST.vista === 'cal') {
+  if (ST.vista === 'cal' || ST.vista === 'tl') {
     if (!ST.calMes) ST.calMes = hoyISO().slice(0, 7);
     $('#barra').innerHTML = `
       <input type="search" placeholder="Buscar tareas…" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
@@ -384,6 +399,38 @@ function pintarCal() {
   }
   return html + '</div></div>';
 }
+// ---- timeline/gantt: barras desde max(alcance, hoy o modified) hasta due ----
+function pintarTimeline() {
+  if (!ST.calMes) ST.calMes = hoyISO().slice(0, 7);
+  const [y, m] = ST.calMes.split('-').map(Number);
+  const nd = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const iniMes = ST.calMes + '-01', finMes = ST.calMes + '-' + String(nd).padStart(2, '0');
+  const hoy = hoyISO();
+  const ini = iniMes < hoy ? iniMes : hoy, fin = finMes > hoy ? finMes : hoy;
+  const difD = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
+  const nDias = difD(ini, fin) + 1;
+  const q = ST.q.trim().toLowerCase();
+  let lista = B.tareas.filter((t) => t.due && (t.due.slice(0, 7) === ST.calMes || t.due < iniMes));
+  if (ST.soloMias) lista = lista.filter((t) => t.mia ?? t.asignado === B.usuario);
+  if (q) lista = lista.filter((t) => t.nombre.toLowerCase().includes(q) || (t.proyecto || '').toLowerCase().includes(q));
+  lista.sort((a, b) => a.due.localeCompare(b.due));
+  const ocultas = lista.length > 200 ? lista.length - 200 : 0;
+  lista = lista.slice(0, 200);
+  const idx = (iso) => Math.max(0, Math.min(nDias - 1, difD(ini, iso)));
+  const hoyEnRango = hoy >= ini && hoy <= fin;
+  const diaHoy = hoyEnRango ? idx(hoy) : -1;
+  const dias = Array.from({ length: nDias }, (_, i) => new Date(Date.UTC(y, m - 1, 1) + i * 864e5).toISOString().slice(0, 10));
+  const cabD = (iso) => { const dd = new Date(iso + 'T00:00:00Z'); const p = (x) => String(x).padStart(2, '0'); return iso === hoy ? '<b>' + p(dd.getUTCDate()) + '</b>' : p(dd.getUTCDate()); };
+  let html = `<div class="tl"><div class="tl-row tl-cab"><div class="tl-lab">Tarea</div><div class="tl-grid">${dias.map((d) => `<small${d.slice(8, 10) === '01' ? ' class="mes"' : ''}>${cabD(d)}</small>`).join('')}</div></div>`;
+  html += lista.length ? lista.map((t) => {
+    const finI = idx(t.due);
+    const iniI = Math.min(finI, idx(difD(t.due, hoy) <= 3 ? hoy : t.due));
+    const w = Math.max(1, finI - iniI + 1);
+    return `<div class="tl-row"><div class="tl-lab" title="${esc(t.nombre)}" onclick="abrirFicha('${t.gid}')">${esc(t.nombre)}</div><div class="tl-grid">${diaHoy >= 0 ? `<span class="tl-hoy" style="left:calc(${(diaHoy * 100 / nDias).toFixed(3)}% + .5px)"></span>` : ''}<span class="tl-bar ${t.vencida ? 'venc' : ''}" style="left:${(iniI * 100 / nDias).toFixed(3)}%;width:${(w * 100 / nDias).toFixed(3)}%" onclick="abrirFicha('${t.gid}')" title="${esc(t.nombre)} · vence ${t.due}"></span></div></div>`;
+  }).join('') : '<div class="vacio-txt" style="padding:20px">Nada con fecha en este rango.</div>';
+  if (ocultas) html += `<div class="tl-mas">+${ocultas} tareas con fecha fuera del alcance</div>`;
+  return html + '</div>';
+}
 function pintarTabla() {
   const q = ST.q.trim().toLowerCase();
   const filtra = (ts) => ts.filter((t) => (!q || t.nombre.toLowerCase().includes(q) || (t.proyecto || '').toLowerCase().includes(q)) && FILTRO_OK(t));
@@ -410,6 +457,8 @@ function pintarTabla() {
       </div>`).join('') : '<div class="vacio-txt" style="padding:20px">Nada hecho todavía.</div>');
   } else if (ST.vista === 'cal') {
     html = pintarCal();
+  } else if (ST.vista === 'tl') {
+    html = pintarTimeline();
   } else if (ST.vista === 'res') {
     html = pintarResumen();
   } else if (ST.vista === 'proyectos') {

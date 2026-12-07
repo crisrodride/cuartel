@@ -127,6 +127,19 @@ try {
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
   ok('Resumen: vuelve a Mis tareas', await page.locator('.fila').count() > 0);
+  // ---- timeline / gantt ----
+  await page.click('#pest button:has-text("Timeline")');
+  await page.waitForTimeout(500);
+  const filasTl = await page.locator('.tl-row:not(.tl-cab)').count();
+  ok('Timeline: pinta filas con fecha', filasTl > 0, 'filas=' + filasTl);
+  ok('Timeline: barra de hoy visible', await page.locator('.tl-hoy').count() > 0);
+  await page.screenshot({ path: '/tmp/ui-tl.png' });
+  const t1 = page.locator('.tl-bar').first();
+  const box = await t1.boundingBox();
+  ok('Timeline: barras con ancho real', !!box && box.width >= 4, box ? 'w=' + Math.round(box.width) : 'sin barras');
+  await page.click('#pest button:has-text("Mis tareas")');
+  await page.waitForTimeout(400);
+  ok('Timeline: vuelve a Mis tareas', await page.locator('.fila').count() > 0);
   ok('sin errores JS en la página', errs.length === 0, errs.join(' | '));
   console.log(fallos ? `UI-NUEVA CON ${fallos} FALLOS` : 'UI-NUEVA OK');
 } finally {
