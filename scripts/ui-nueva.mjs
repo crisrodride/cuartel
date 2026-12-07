@@ -163,6 +163,21 @@ try {
   ok('Tablero: vuelve a lista', (await page.locator('.fila.proy').count()) > 0);
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
+  // ---- Decide en tablero con botones de decisión en la tarjeta ----
+  await page.click('#pest button:has-text("Decide")');
+  await page.waitForTimeout(400);
+  await page.click('.vto .vbt:has-text("Tablero")');
+  await page.waitForTimeout(500);
+  const decAntes = await page.locator('[data-col="Bloqueado por Cristian"] .kcard').count();
+  ok('Decide tablero: tarjeta con Aprobar/Cambios/Rechazar', (await page.locator('.kcard .k-dec .bt').count()) === decAntes * 3 && decAntes > 0, 'cards=' + decAntes);
+  await page.locator('.kcard .k-dec .bt.pri').first().click();
+  await page.waitForTimeout(1500);
+  const decDespues = await page.locator('[data-col="Bloqueado por Cristian"] .kcard').count();
+  ok('Decide tablero: Aprobar retira la tarjeta', decDespues === decAntes - 1, decAntes + '→' + decDespues);
+  await page.click('.vto .vbt:has-text("Lista")');
+  await page.waitForTimeout(400);
+  await page.click('#pest button:has-text("Mis tareas")');
+  await page.waitForTimeout(400);
   ok('sin errores JS en la página', errs.length === 0, errs.join(' | '));
   console.log(fallos ? `UI-NUEVA CON ${fallos} FALLOS` : 'UI-NUEVA OK');
 } finally {
