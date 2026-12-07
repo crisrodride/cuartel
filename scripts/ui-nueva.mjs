@@ -140,6 +140,29 @@ try {
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
   ok('Timeline: vuelve a Mis tareas', await page.locator('.fila').count() > 0);
+  // ---- modo tablero (dentro de la misma app) ----
+  ok('toggle Lista/Tablero visible en Mis tareas', (await page.locator('.vto .vbt').count()) === 2);
+  await page.click('.vto .vbt:has-text("Tablero")');
+  await page.waitForTimeout(500);
+  const ncols = await page.locator('.kcol').count();
+  ok('Tablero: columnas por estado', ncols >= 4, 'cols=' + ncols);
+  ok('Tablero: sin filas de lista', (await page.locator('.fila').count()) === 0);
+  const ncards = await page.locator('.kcard').count();
+  ok('Tablero: tarjetas con contenido', ncards > 0, 'cards=' + ncards);
+  await page.screenshot({ path: '/tmp/ui-tablero.png' });
+  await page.locator('.kcard .k-tit .t').first().click();
+  await page.waitForTimeout(600);
+  ok('Tablero: clic en tarjeta abre la ficha', !!(await page.evaluate(() => FICHA)));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  await page.click('#pest button:has-text("Proyectos")');
+  await page.waitForTimeout(400);
+  ok('Tablero: también funciona en Proyectos', (await page.locator('.kcol').count()) >= 1 && (await page.locator('.kcol-cab').count()) === await page.evaluate(() => B.proyectos.length));
+  await page.click('.vto .vbt:has-text("Lista")');
+  await page.waitForTimeout(400);
+  ok('Tablero: vuelve a lista', (await page.locator('.fila.proy').count()) > 0);
+  await page.click('#pest button:has-text("Mis tareas")');
+  await page.waitForTimeout(400);
   ok('sin errores JS en la página', errs.length === 0, errs.join(' | '));
   console.log(fallos ? `UI-NUEVA CON ${fallos} FALLOS` : 'UI-NUEVA OK');
 } finally {

@@ -110,6 +110,26 @@
   .tl-bar.venc { background: var(--venc); opacity: .75; }
   .tl-hoy { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--pri); z-index: 2; pointer-events: none; }
   .tl-mas { font-size: 12px; color: var(--mut); padding: 8px 2px; }
+  /* ---- toggle lista/tablero ---- */
+  .vto { display: inline-flex; border: 1px solid var(--borde); border-radius: 9px; overflow: hidden; flex: none; }
+  .vto .vbt { border: 0; background: var(--sup); color: var(--mut); padding: 7px 12px; cursor: pointer; font-weight: 600; font-size: 13px; white-space: nowrap; }
+  .vto .vbt + .vbt { border-left: 1px solid var(--borde); }
+  .vto .vbt.on { background: var(--pri); color: #fff; }
+  /* ---- tablero de columnas ---- */
+  .ktab { display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; padding: 6px 2px 14px; }
+  .kcol { flex: 0 0 290px; background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; box-shadow: var(--sombra); display: flex; flex-direction: column; max-height: calc(100vh - 230px); }
+  .kcol.rojo .kcol-cab { color: var(--venc); }
+  .kcol-cab { padding: 11px 14px; font-weight: 700; font-size: 13px; border-bottom: 1px solid var(--borde); display: flex; justify-content: space-between; align-items: center; }
+  .kcol-cab .cnt { font-size: 11px; background: var(--sup2); color: var(--mut); border-radius: 99px; padding: 1px 8px; font-weight: 600; }
+  .kcol-body { padding: 9px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 64px; }
+  .kcol-body.drop { outline: 2px dashed var(--pri); outline-offset: -4px; border-radius: 12px; background: color-mix(in srgb, var(--pri) 7%, transparent); }
+  .kcard { background: var(--bg); border: 1px solid var(--borde); border-radius: 10px; padding: 9px 11px; cursor: grab; transition: border-color .12s, box-shadow .12s; }
+  .kcard:hover { border-color: var(--pri); box-shadow: var(--sombra); }
+  .kcard.venc .k-tit .t { color: var(--venc); }
+  .k-tit { display: flex; gap: 7px; align-items: flex-start; }
+  .k-tit .t { font-size: 13px; font-weight: 550; line-height: 1.35; cursor: pointer; }
+  .k-tit .t:hover { text-decoration: underline; }
+  .k-meta { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; margin-top: 7px; font-size: 12px; color: var(--mut); }
   .cand { font-size: 11px; margin-right: 3px; opacity: .75; }
   .dep { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
   .f-cab { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--blando); position: sticky; top: 0; background: var(--sup); }
@@ -224,7 +244,9 @@
 <script src="/variante/comun.js"></script>
 <script>
 let B = null;
-const ST = Object.assign({ vista: 'mis', q: '', agrupar: 'fecha', soloMias: true, cerrados: {}, filtro: 'todas' }, JSON.parse(localStorage.getItem('matriz-a') || '{}'));
+const ST = Object.assign({ vista: 'mis', q: '', agrupar: 'fecha', soloMias: true, cerrados: {}, filtro: 'todas', modo: 'lista' }, JSON.parse(localStorage.getItem('matriz-a') || '{}'));
+// modo: 'lista' | 'tablero' — la vista de tablero (ex-variante B) es un formato más dentro de cada pestaña
+const MODO_TAB = ['mis', 'todas', 'matriz', 'decide', 'hechas', 'proyectos'];
 const FILTRO_OK = (t) => {
   const h = hoyISO();
   if (ST.filtro === 'vencidas') return !!t.due && t.due < h;
@@ -310,8 +332,12 @@ function pestanas() {
   $('#pest').innerHTML = P.map(([k, n, c, cls]) => `<button class="${ST.vista === k ? 'on' : ''}" onclick="ST.vista='${k}';guardar();pintar()">${n}<span class="n ${cls}">${c}</span></button>`).join('');
 }
 
+const TOG_VISTA = () => MODO_TAB.includes(ST.vista) ? `<span class="vto"><button class="vbt ${ST.modo === 'lista' ? 'on' : ''}" onclick="setModo('lista')" title="Ver como lista">☰&#8201;Lista</button><button class="vbt ${ST.modo === 'tablero' ? 'on' : ''}" onclick="setModo('tablero')" title="Ver como tablero de columnas">▦&#8201;Tablero</button></span>` : '';
+function setModo(m) { ST.modo = m; guardar(); pintar(); }
+
 function barra() {
-  if (ST.vista === 'decide' || ST.vista === 'proyectos' || ST.vista === 'res') { $('#barra').innerHTML = ''; return; }
+  if (ST.vista === 'decide' || ST.vista === 'proyectos') { $('#barra').innerHTML = TOG_VISTA(); return; }
+  if (ST.vista === 'res') { $('#barra').innerHTML = ''; return; }
   if (ST.vista === 'cal' || ST.vista === 'tl') {
     if (!ST.calMes) ST.calMes = hoyISO().slice(0, 7);
     $('#barra').innerHTML = `
@@ -324,9 +350,10 @@ function barra() {
   if (!opts.some(([k]) => k === ST.agrupar)) ST.agrupar = opts[0][0];
   const FCHIPS = [['todas', 'Todas'], ['vencidas', 'Vencidas'], ['hoy', 'Hoy'], ['semana', '7 días']];
   $('#barra').innerHTML = `
+    ${TOG_VISTA()}
     <input type="search" placeholder="Buscar tareas…" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
     <div class="chips">${FCHIPS.map(([k, n]) => `<button class="chip-f ${ST.filtro === k ? 'on' : ''}" onclick="ST.filtro='${k}';guardar();pintar()">${n}</button>`).join('')}</div>
-    <select onchange="ST.agrupar=this.value;guardar();pintarTabla()" title="Agrupar por">${opts.map(([k, n]) => `<option value="${k}" ${ST.agrupar === k ? 'selected' : ''}>Agrupar: ${n}</option>`).join('')}</select>
+    ${ST.modo === 'lista' ? `<select onchange="ST.agrupar=this.value;guardar();pintarTabla()" title="Agrupar por">${opts.map(([k, n]) => `<option value="${k}" ${ST.agrupar === k ? 'selected' : ''}>Agrupar: ${n}</option>`).join('')}</select>` : ''}
     ${ST.vista === 'todas' ? `<label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>` : ''}`;
 }
 
@@ -430,9 +457,38 @@ function pintarTimeline() {
   if (ocultas) html += `<div class="tl-mas">+${ocultas} tareas con fecha fuera del alcance</div>`;
   return html + '</div>';
 }
+// ---- tablero de columnas (formato seleccionable dentro de cada pestaña) ----
+function soltarTablero(ev, estado) {
+  ev.preventDefault();
+  const gid = ev.dataTransfer.getData('text/plain');
+  const t = B.tareas.find((x) => x.gid === gid);
+  if (gid && t && (t.estado || 'Sin empezar') !== estado) cambiaEstado(gid, estado);
+}
+function pintarTablero(filtra) {
+  const card = (t, conChk = true) => `<div class="kcard${t.vencida ? ' venc' : ''}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${t.gid}')" onclick="abrirFicha('${t.gid}')">
+    <div class="k-tit">${conChk ? `<button class="chk" title="Hecha" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button>` : ''}<span class="t" title="Abrir ficha">${t.bloqueada ? '🔒' : ''}${esc(t.nombre)}</span></div>
+    <div class="k-meta">${chipProy(t.proyecto)} ${fechaChip(t)} ${avatar(t.asignado)}${minis(t)}</div>
+  </div>`;
+  let cols = [];
+  if (ST.vista === 'matriz') cols = B.matriz.map((c, i) => ({ titulo: c.seccion, ts: filtra(c.tareas), cls: i === 0 ? 'rojo' : '' }));
+  else if (ST.vista === 'decide') cols = [{ titulo: 'Bloqueado por Cristian', ts: filtra(B.bloqueados) }];
+  else if (ST.vista === 'hechas') cols = [{ titulo: 'Hechas', ts: filtra(B.hechas || []).slice(0, 60) }];
+  else if (ST.vista === 'proyectos') cols = B.proyectos.map((p) => ({ titulo: p.nombre, ts: filtra(B.tareas.filter((t) => t.proyecto === p.nombre)) }));
+  else {
+    let lista = ST.vista === 'mis' || ST.soloMias ? B.tareas.filter((t) => t.mia ?? t.asignado === B.usuario) : B.tareas;
+    lista = filtra(lista);
+    cols = ESTADOS_UI.map((e) => ({ titulo: e, ts: lista.filter((t) => (t.estado || 'Sin empezar') === e), estado: e }));
+  }
+  const col = (c) => `<div class="kcol${c.cls ? ' ' + c.cls : ''}"><div class="kcol-cab">${esc(c.titulo)} <span class="cnt">${c.ts.length}</span></div>
+    <div class="kcol-body" ${c.estado ? `ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="this.classList.remove('drop');soltarTablero(event, '${c.estado}')"` : ''}>${c.ts.length ? c.ts.map((t) => card(t, ST.vista !== 'hechas')).join('') : `<div class="vacio-txt2">${c.estado ? 'Suelta aquí' : 'Vacío'}</div>`}</div></div>`;
+  const extra = ST.vista === 'hechas' && (B.hechas || []).length > 60 ? `<div class="kcol"><div class="kcol-cab">…</div><div class="kcol-body"><div class="vacio-txt2">+${(B.hechas || []).length - 60} más (usa la lista)</div></div></div>` : '';
+  return `<div class="ktab">${cols.map(col).join('')}${extra}</div>`;
+}
+
 function pintarTabla() {
   const q = ST.q.trim().toLowerCase();
   const filtra = (ts) => ts.filter((t) => (!q || t.nombre.toLowerCase().includes(q) || (t.proyecto || '').toLowerCase().includes(q)) && FILTRO_OK(t));
+  if (ST.modo === 'tablero' && MODO_TAB.includes(ST.vista)) { $('#tabla').innerHTML = pintarTablero(filtra); return; }
   let html = '';
   if (ST.vista === 'matriz') {
     html = CAB + B.matriz.map((c, i) => bloqueGrupo('q' + i, c.seccion, filtra(c.tareas), i === 0 ? 'venc' : '')).join('');
