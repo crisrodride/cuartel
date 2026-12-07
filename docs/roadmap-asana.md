@@ -17,7 +17,7 @@ Nuestro workspace Asana es **plan gratuito**, así que todo lo de abajo lo da As
 - [x] **Formularios de intake** (Starter) — ✅ 07-dic: links públicos `/f/<slug>` (título, quién, fecha, detalle; honeypot anti-bot) que crean tarea en proyecto+sección fijos. Pestaña «Formularios» (admin) para crearlos, copiar enlace y ver envíos.
 - [ ] **Objetivos/Goals** (Advanced) — tabla propia en SQLite con KPI manual; Asana goals tiene API pero en plan de pago.
 - [ ] **Time tracking** (Advanced) — probable sobra; aparcado.
-- [ ] Reglas/automatizaciones (Starter: unlimited automations) — candidato: "si vence + sin asignar → asignar a mí".
+- [x] Reglas/automatizaciones (Starter: unlimited automations) — ✅ 07-dic: "si vence + sin asignar → asignar a mí" en el sync (máx 10 por sync, nota en Asana, flag `autoAsignarVencidas`). Más reglas: esperar uso real.
 
 ## No clonables / no rentables ahora
 - AI Teammates/Dash (nube de Asana), Salesforce/Tableau, Scaled security, resource management.
