@@ -55,6 +55,7 @@ createServer(async (req, res) => {
     if ('completed' in d) await f.complete(m[1], d.completed);
     if ('notes' in d) await f.setNotes(m[1], d.notes);
     if ('due_on' in d) await f.setDue(m[1], d.due_on);
+    if ('assignee' in d) await f.assignTask(m[1], d.assignee);
     if (Array.isArray(d.memberships)) {
       for (const mm of d.memberships) {
         const secs = await f.sections(mm.project);

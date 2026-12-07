@@ -164,6 +164,16 @@ try {
   const rP = await fetch('http://localhost:8881/api/tareas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"nombre":"x","proyecto":"Inventado"}' });
   check('proyecto no conocido -> 400', rP.status === 400, String(rP.status));
 
+  // auto-asignacion: vencida + sin dueño -> duena del token (Cristian), con nota en Asana
+  const tHuerf = await post('http://localhost:8881/api/tareas', { nombre: 'smoke: huerfana vencida', proyecto: 'Empresa', due: '2026-01-05' });
+  await fetch('http://localhost:8999/1.0/tasks/' + tHuerf.gid, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { assignee: null } }) });
+  await post('http://localhost:8881/api/sync');
+  const bHuerf = await get('http://localhost:8881/api/board');
+  const tAuto = bHuerf.tareas.find((t) => t.gid === tHuerf.gid);
+  check('vencida sin dueño se auto-asigna', tAuto && tAuto.asignado === 'Cristian', JSON.stringify(tAuto));
+  const stAuto = await get('http://localhost:8881/api/tarea/' + tHuerf.gid + '/detalle');
+  check('la auto-asignacion deja nota en Asana', JSON.stringify(stAuto).includes('sin due'), JSON.stringify(stAuto).slice(0, 200));
+
   // ---- dependencias: campo propio de Cuartel (la API de Asana no las trae en plan gratis) ----
   const t1 = nueva.gid;
   const t2 = b.tareas.find((t) => t.gid !== t1)?.gid;

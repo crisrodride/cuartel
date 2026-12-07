@@ -14,7 +14,7 @@ Nuestro workspace Asana es **plan gratuito**, así que todo lo de abajo lo da As
 - [x] **Plantillas de tareas** (Asana: Custom templates, Starter) — ✅ 07-dic: recetarios en config (`plantillas`), menú 📋, crea tarea+subtareas+fecha +N días.
 - [x] **Timeline/Gantt simple** (Starter) — ✅ 07-dic: pestaña «Timeline», barras por vencimiento en rango mensual (hereda navegación del calendario), línea de hoy, vencidas en rojo. Solo lectura; el arrastre puede esperar.
 - [x] **Reporting/dashboard** (Starter) — ✅ 07-dic: pestaña «Resumen»: ritmo de hechas (barras 14 días), vencidas por proyecto, carga por persona, tareas por estado.
-- [ ] **Formularios de intake** (Starter) — mini-form público/privado para crear tarea en un proyecto con sección fija (que otros te metan trabajo).
+- [x] **Formularios de intake** (Starter) — ✅ 07-dic: links públicos `/f/<slug>` (título, quién, fecha, detalle; honeypot anti-bot) que crean tarea en proyecto+sección fijos. Pestaña «Formularios» (admin) para crearlos, copiar enlace y ver envíos.
 - [ ] **Objetivos/Goals** (Advanced) — tabla propia en SQLite con KPI manual; Asana goals tiene API pero en plan de pago.
 - [ ] **Time tracking** (Advanced) — probable sobra; aparcado.
 - [ ] Reglas/automatizaciones (Starter: unlimited automations) — candidato: "si vence + sin asignar → asignar a mí".

@@ -131,6 +131,11 @@ export function demoFuente() {
     },
     async setNotes(gid, notes) { const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada'); t.notes = notes; return t; },
     async setDue(gid, due) { const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada'); t.due_on = due || null; return t; },
+    async assignTask(gid, userGid) {
+      const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada');
+      t.assignee = !userGid ? null : (userGid === store.usuario.gid ? store.usuario : { gid: userGid, name: userGid });
+      return t;
+    },
     async detail(gid) {
       const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada');
       return {

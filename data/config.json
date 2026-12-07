@@ -26,6 +26,7 @@
   "workspace": "1214733428426456",
   "vencidasParaRojo": 3,
   "minutosSync": 3,
+  "autoAsignarVencidas": true,
   "plantillas": [
     {
       "nombre": "Alta de alquiler",

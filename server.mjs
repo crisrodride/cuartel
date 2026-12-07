@@ -128,6 +128,24 @@ async function sync() {
     // y las dependencias locales de las que ya no existen, también
     db.prepare('DELETE FROM dependencias WHERE task_gid NOT IN (SELECT gid FROM tareas) OR dep_gid NOT IN (SELECT gid FROM tareas)').run();
   }
+  // regla ligera (roadmap Asana): vencida + sin dueño -> se asigna al dueno del token, con nota en Asana
+  let autoasig = 0;
+  if (CFG.autoAsignarVencidas !== false && fuente.assignTask) {
+    try {
+      const hues = db.prepare("SELECT gid FROM tareas WHERE completed=0 AND (asignado IS NULL OR asignado='') AND due IS NOT NULL AND due < ? LIMIT 10").all(hoy());
+      if (hues.length) {
+        const yo = await fuente.me();
+        for (const c of hues) {
+          try {
+            await fuente.assignTask(c.gid, yo.gid);
+            await fuente.addStory(c.gid, 'Cuartel ⚓: vencida y sin dueño, te la asigno automaticamente.');
+            db.prepare('UPDATE tareas SET asignado=?, actualizado=? WHERE gid=?').run(yo.name, new Date().toISOString(), c.gid);
+            autoasig++;
+          } catch {}
+        }
+      }
+    } catch {}
+  }
   setMeta('synced_at', new Date().toISOString());
   setMeta('modo', fuente.modo);
   setMeta('last_sync_error', '');
@@ -148,7 +166,7 @@ async function sync() {
       setMeta('avis_venc_' + eu.id, String(venc));
     }
   } catch {}
-  return { total, borradas, modo: fuente.modo };
+  return { total, borradas, modo: fuente.modo, autoasig };
   } catch (e) {
     setMeta('last_sync_error', String(e?.message || e).slice(0, 300));
     throw e;
