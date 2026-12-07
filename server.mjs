@@ -627,10 +627,27 @@ const server = await import('node:http').then(({ createServer }) => createServer
       if (desde) filas = filas.filter((f) => f.resuelta_en > desde);
       return send(res, 200, { decisiones: filas });
     }
+    // KPI manual ( Goals de Asana clonadas): update de la fila propia de SQLite
     if (req.method === 'POST' && p === '/api/objetivo') {
-      const { id, actual } = await cuerpo(req);
-      db.prepare('UPDATE objetivos SET actual=? WHERE id=?').run(Number(actual), Number(id));
-      return send(res, 200, { ok: true });
+      const { id, actual, meta, nombre } = await cuerpo(req);
+      const fila = db.prepare('SELECT * FROM objetivos WHERE id=?').get(Number(id));
+      if (!fila) return send(res, 404, { ok: false, error: 'objetivo inexistente' });
+      const campos = {};
+      if (actual !== undefined && actual !== null && actual !== '') campos.actual = Number(actual);
+      if (meta !== undefined && meta !== null && meta !== '') campos.meta = Number(meta);
+      if (nombre !== undefined && String(nombre).trim()) campos.nombre = String(nombre).trim();
+      if (Object.keys(campos).some((k) => !Number.isFinite(campos[k]))) return send(res, 400, { ok: false, error: 'cifra no numérica' });
+      if (!Object.keys(campos).length) return send(res, 400, { ok: false, error: 'nada que guardar' });
+      db.prepare(`UPDATE objetivos SET ${Object.keys(campos).map((k) => `${k}=?`).join(',')} WHERE id=?`)
+        .run(...Object.values(campos), Number(id));
+      return send(res, 200, { ok: true, objetivo: db.prepare('SELECT * FROM objetivos WHERE id=?').get(Number(id)) });
+    }
+    if (req.method === 'POST' && p === '/api/objetivos') {
+      const { nombre, meta, unidad } = await cuerpo(req);
+      if (!nombre || !String(nombre).trim()) return send(res, 400, { ok: false, error: 'falta nombre' });
+      const r = db.prepare('INSERT INTO objetivos (nombre, meta, actual, unidad, principal) VALUES (?,?,?,?,0)')
+        .run(String(nombre).trim(), Number(meta) || 0, 0, (unidad || '€').slice(0, 4));
+      return send(res, 200, { ok: true, objetivo: db.prepare('SELECT * FROM objetivos WHERE id=?').get(r.lastInsertRowid) });
     }
     if (req.method === 'POST' && p === '/api/token') {
       const { token } = await cuerpo(req);

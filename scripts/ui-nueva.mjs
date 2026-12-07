@@ -134,6 +134,20 @@ try {
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
   ok('Resumen: vuelve a Mis tareas', await page.locator('.fila').count() > 0);
+  // ---- pestaña Objetivos (KPIs manuales) ----
+  await page.click('#pest button:has-text("Objetivos")');
+  await page.waitForTimeout(600);
+  ok('Objetivos: tarjetas con barra visibles', (await page.locator('.res-card.obj').count()) >= 6);
+  await page.locator('.res-card.obj .obj-edit input').first().fill('500000');
+  await page.locator('.res-card.obj .obj-edit button').first().click();
+  await page.waitForTimeout(1000);
+  ok('Objetivos: guardar sube la barra al 50%', ((await page.locator('.obj-bar > div').first().getAttribute('style')) || '').includes('50%'));
+  await page.fill('#ob-nombre', 'Prueba UI'); await page.fill('#ob-meta', '100');
+  await page.click('.res-card button:has-text("crear")');
+  await page.waitForTimeout(1000);
+  ok('Objetivos: crear añade tarjeta', (await page.locator('.res-card.obj').count()) >= 7);
+  await page.click('#pest button:has-text("Mis tareas")');
+  await page.waitForTimeout(400);
   // ---- timeline / gantt ----
   await page.click('#pest button:has-text("Timeline")');
   await page.waitForTimeout(500);

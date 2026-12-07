@@ -92,6 +92,10 @@
   .barras .bar { width: 100%; max-width: 24px; background: var(--pri, #f0685c); border-radius: 4px 4px 2px 2px; opacity: .85; }
   .barras .col.zero .bar { background: var(--borde); }
   .barras small { font-size: 9px; color: var(--mut); }
+  .obj-bar { height: 8px; background: var(--blando); border-radius: 5px; margin: 10px 0 9px; overflow: hidden; }
+  .obj-bar > div { height: 100%; background: var(--ok); border-radius: 5px; transition: width .3s; }
+  .obj-edit { display: flex; gap: 6px; }
+  .obj-edit input, .res-card #ob-nombre { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--borde); background: var(--sup); color: var(--tx); border-radius: 8px; padding: 0 10px; font-size: 13px; }
   .res-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 4px; font-size: 13px; align-items: center; cursor: pointer; border-radius: 6px; }
   .res-row:hover { background: rgba(128,128,128,.08); }
   .res-row .track { flex: 1; height: 6px; background: var(--borde); border-radius: 3px; overflow: hidden; }
@@ -321,6 +325,42 @@ function pintarResumen() {
   </div>`;
 }
 
+// ---- vista Objetivos (KPIs manuales al estilo Goals de Asana) ----
+const eurK = (n) => new Intl.NumberFormat('es-ES').format(Math.round(Number(n) || 0));
+function pintarObjetivos() {
+  const O = B.objetivos || { principal: null, hijos: [] };
+  const todos = O.principal ? [O.principal, ...(O.hijos || [])] : (O.hijos || []);
+  const card = (o) => {
+    const u = o.unidad || '€';
+    const pct = o.meta ? Math.min(100, Math.round((100 * o.actual) / o.meta)) : 0;
+    return `<div class="res-card obj">
+      <h4>${o.principal ? '⭐ ' : ''}${esc(o.nombre)}</h4>
+      <div class="res-big">${eurK(o.actual)}<small>${esc(u)} · meta ${eurK(o.meta)} ${esc(u)} · ${pct}%</small></div>
+      <div class="obj-bar"><div style="width:${pct}%"></div></div>
+      <div class="obj-edit"><input id="ob-${o.id}" type="number" min="0" step="any" value="${Number(o.actual)}" aria-label="cifra actual de ${esc(o.nombre)}"><button class="bt" onclick="guardarObjetivo(${o.id})">guardar</button></div>
+    </div>`;
+  };
+  return `<div class="res">
+    ${todos.length ? todos.map(card).join('') : '<div class="vacio-txt" style="padding:20px">Sin objetivos todavía: crea el primero a la derecha.</div>'}
+    <div class="res-card">
+      <h4>Nuevo objetivo</h4>
+      <input id="ob-nombre" placeholder="Nombre (ej: Alquileres activos)" maxlength="60">
+      <div class="obj-edit" style="margin-top:8px"><input id="ob-meta" type="number" min="0" step="any" placeholder="Meta (opcional)"><button class="bt pri" onclick="crearObjetivo()">crear</button></div>
+    </div>
+  </div>`;
+}
+async function guardarObjetivo(id) {
+  const el = document.getElementById('ob-' + id);
+  if (!el) return;
+  try { await api('/api/objetivo', { method: 'POST', body: JSON.stringify({ id, actual: Number(el.value) }) }); toast('Guardado ✓'); await cargar(); } catch (e) { toast('Error: ' + e.message); }
+}
+async function crearObjetivo() {
+  const nom = document.getElementById('ob-nombre').value.trim();
+  const meta = Number(document.getElementById('ob-meta').value) || 0;
+  if (!nom) { toast('Ponle un nombre'); return; }
+  try { await api('/api/objetivos', { method: 'POST', body: JSON.stringify({ nombre: nom, meta }) }); toast('Objetivo creado ✓'); await cargar(); } catch (e) { toast('Error: ' + e.message); }
+}
+
 function pestanas() {
   const mias = B.tareas.filter((t) => t.mia ?? t.asignado === B.usuario);
   const atras = mias.filter((t) => t.vencida).length;
@@ -334,6 +374,7 @@ function pestanas() {
     ['tl', 'Timeline', B.tareas.filter((t) => t.due).length, ''],
     ['res', 'Resumen', (B.hechas || []).filter((x) => ((x.completed_at || x.actualizado || '').slice(0, 10)) >= diaISO(-7)).length, ''],
     ...(B.usuario && B.usuario.admin ? [['forms', 'Formularios', (B.formularios || []).length, '']] : []),
+    ['obj', 'Objetivos', (B.objetivos && B.objetivos.principal ? 1 : 0) + ((B.objetivos && B.objetivos.hijos ? B.objetivos.hijos.length : 0)), ''],
     ['hechas', 'Hechas', (B.hechas || []).length, ''],
   ];
   $('#pest').innerHTML = P.map(([k, n, c, cls]) => `<button class="${ST.vista === k ? 'on' : ''}" onclick="ST.vista='${k}';guardar();pintar()">${n}<span class="n ${cls}">${c}</span></button>`).join('');
@@ -344,7 +385,7 @@ function setModo(m) { ST.modo = m; guardar(); pintar(); }
 
 function barra() {
   if (ST.vista === 'decide' || ST.vista === 'proyectos') { $('#barra').innerHTML = TOG_VISTA(); return; }
-  if (ST.vista === 'res' || ST.vista === 'forms') { $('#barra').innerHTML = ''; return; }
+  if (ST.vista === 'res' || ST.vista === 'forms' || ST.vista === 'obj') { $('#barra').innerHTML = ''; return; }
   if (ST.vista === 'cal' || ST.vista === 'tl') {
     if (!ST.calMes) ST.calMes = hoyISO().slice(0, 7);
     $('#barra').innerHTML = `
@@ -546,6 +587,8 @@ function pintarTabla() {
     html = pintarTimeline();
   } else if (ST.vista === 'res') {
     html = pintarResumen();
+  } else if (ST.vista === 'obj') {
+    html = pintarObjetivos();
   } else if (ST.vista === 'forms') {
     html = pintarForms();
   } else if (ST.vista === 'proyectos') {
