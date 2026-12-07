@@ -28,37 +28,25 @@
   "minutosSync": 3,
   "plantillas": [
     {
-      "nombre": "Cierre contable mensual",
-      "proyecto": "Contabilidad",
-      "seccion": null,
-      "dias": 5,
-      "subtareas": [
-        "Bancos conciliados",
-        "Facturas emitidas del mes",
-        "Facturas recibidas registradas",
-        "IRPF/IVA provisional"
-      ]
-    },
-    {
       "nombre": "Alta de alquiler",
       "proyecto": "Rentals",
       "seccion": null,
-      "dias": 3,
+      "dias": 2,
       "subtareas": [
-        "Contrato firmado",
-        "Fianza cobrada",
-        "Inventario firmado",
-        "Llaves entregadas"
+        "Contraseña",
+        "Fotocopias",
+        "Inventario",
+        "Fianza"
       ]
     },
     {
-      "nombre": "Revisión semanal de métricas",
-      "proyecto": "Sistema/DGX",
+      "nombre": "Cierre contable",
+      "proyecto": "Rentals",
       "seccion": null,
-      "dias": 2,
+      "dias": 5,
       "subtareas": [
-        "Mirar KPIs de la semana",
-        "Anotar decisiones en el cuaderno"
+        "Bancos",
+        "Facturas"
       ]
     }
   ]

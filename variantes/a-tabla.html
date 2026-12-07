@@ -70,6 +70,10 @@
   #modal h3 { margin: 0 0 12px; font-size: 16px; }
   #modal label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); margin-bottom: 10px; }
   #modal input, #modal select { display: block; width: 100%; margin-top: 4px; font-size: 14px; }
+  .form-nuevo { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 16px 20px; border-top: 1px solid var(--borde); margin-top: 10px; }
+  .form-nuevo input { background: var(--sup2); border: 1px solid var(--borde); color: var(--tx); border-radius: 8px; padding: 8px 11px; font-size: 13px; }
+  .form-nuevo input#fo-tit { flex: 2 1 220px; } .form-nuevo input#fo-proy { flex: 1 1 140px; } .form-nuevo input#fo-sec { flex: 1 1 130px; } .form-nuevo input#fo-nota { flex: 2 1 200px; }
+  .fila.proy > .sec { font-size: 11px; }
   #modal .pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
   #plant-env { position: relative; display: inline-flex; }
   .plant-menu { display: none; position: absolute; top: calc(100% + 6px); right: 0; min-width: 240px; max-width: 320px; background: var(--sup); border: 1px solid var(--borde); border-radius: 12px; box-shadow: 0 14px 40px rgba(15,23,42,.22); padding: 6px; z-index: 60; }
@@ -329,6 +333,7 @@ function pestanas() {
     ['proyectos', 'Proyectos', B.proyectos.length, ''],
     ['tl', 'Timeline', B.tareas.filter((t) => t.due).length, ''],
     ['res', 'Resumen', (B.hechas || []).filter((x) => ((x.completed_at || x.actualizado || '').slice(0, 10)) >= diaISO(-7)).length, ''],
+    ...(B.usuario && B.usuario.admin ? [['forms', 'Formularios', (B.formularios || []).length, '']] : []),
     ['hechas', 'Hechas', (B.hechas || []).length, ''],
   ];
   $('#pest').innerHTML = P.map(([k, n, c, cls]) => `<button class="${ST.vista === k ? 'on' : ''}" onclick="ST.vista='${k}';guardar();pintar()">${n}<span class="n ${cls}">${c}</span></button>`).join('');
@@ -339,7 +344,7 @@ function setModo(m) { ST.modo = m; guardar(); pintar(); }
 
 function barra() {
   if (ST.vista === 'decide' || ST.vista === 'proyectos') { $('#barra').innerHTML = TOG_VISTA(); return; }
-  if (ST.vista === 'res') { $('#barra').innerHTML = ''; return; }
+  if (ST.vista === 'res' || ST.vista === 'forms') { $('#barra').innerHTML = ''; return; }
   if (ST.vista === 'cal' || ST.vista === 'tl') {
     if (!ST.calMes) ST.calMes = hoyISO().slice(0, 7);
     $('#barra').innerHTML = `
@@ -541,6 +546,8 @@ function pintarTabla() {
     html = pintarTimeline();
   } else if (ST.vista === 'res') {
     html = pintarResumen();
+  } else if (ST.vista === 'forms') {
+    html = pintarForms();
   } else if (ST.vista === 'proyectos') {
     html = `<div class="cab proy"><div></div><div>Proyecto</div><div style="text-align:right">Abiertas</div><div style="text-align:right">Vencidas</div><div></div></div>`
       + B.proyectos.map((p) => `<div class="fila proy" onclick="ST.vista='todas';ST.soloMias=false;ST.q='${esc(p.nombre).replace(/'/g, "\\'")}';ST.agrupar='seccion';guardar();pintar()">
@@ -552,6 +559,38 @@ function pintarTabla() {
     html = CAB + (lista.length ? grupos(lista).map(([k, ts]) => k === '' ? ts.map(fila).join('') : bloqueGrupo(k, k.replace(/^\d\|/, ''), ts, k.startsWith('0|') ? 'venc' : '')).join('') : '<div class="vacio-txt" style="padding:20px">Nada por aquí.</div>');
   }
   $('#tabla').innerHTML = html;
+}
+function pintarForms() {
+  const fs = B.formularios || [];
+  const fila = (f) => `<div class="fila proy" style="cursor:default" data-slug="${f.slug}">
+    <div>📨</div>
+    <div><b>${esc(f.titulo)}</b><div style="font-size:11px;opacity:.65;font-family:ui-monospace,monospace">/f/${f.slug}</div></div>
+    <div class="sec">${esc(f.proyecto)}${f.seccion ? ' / ' + esc(f.seccion) : ''}</div>
+    <div class="num">${f.envios} 📥</div>
+    <div><button class="bt" title="Copiar enlace" onclick="copiarForm('${f.slug}')">copiar</button> <button class="bt pel" title="Borrar formulario" onclick="borrarForm('${f.slug}')">✕</button></div></div>`;
+  return `<div class="cab proy"><div></div><div>Formulario · enlace público</div><div>Destino</div><div style="text-align:right">Recibidos</div><div></div></div>`
+    + (fs.length ? fs.map(fila).join('') : '<div class="vacio-txt" style="padding:20px">Ningún formulario todavía: crea uno abajo y pásaselo a quien te manda trabajo.</div>')
+    + `<div class="form-nuevo"><input id="fo-tit" placeholder="Título del formulario (ej: Incidencias rentals)" maxlength="80">
+      <input id="fo-proy" placeholder="Proyecto (exacto, ej: Rentals)" list="fo-proys" maxlength="60"><datalist id="fo-proys">${(B.nombres_proyecto || []).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
+      <input id="fo-sec" placeholder="Sección (opcional)" maxlength="80">
+      <input id="fo-nota" placeholder="Nota para quien rellena (opcional)" maxlength="160">
+      <button class="bt pri" onclick="crearFormulario()">Crear</button></div>`;
+}
+async function crearFormulario() {
+  const titulo = $('#fo-tit').value.trim(), proyecto = $('#fo-proy').value.trim();
+  if (!titulo || !proyecto) return toast('Falta título o proyecto');
+  try {
+    const r = await api('/api/formularios', { method: 'POST', body: JSON.stringify({ titulo, proyecto, seccion: $('#fo-sec').value.trim(), nota: $('#fo-nota').value.trim() }) });
+    toast('Formulario creado: /f/' + r.slug); await cargar();
+  } catch (e) { toast('Error: ' + e.message); }
+}
+async function borrarForm(slug) {
+  if (!confirm('¿Borrar el formulario /f/' + slug + '? Sus envíos también.')) return;
+  try { await api('/api/formularios/borrar', { method: 'POST', body: JSON.stringify({ slug }) }); await cargar(); } catch (e) { toast('Error: ' + e.message); }
+}
+function copiarForm(slug) {
+  const u = location.origin + '/f/' + slug;
+  (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Enlace copiado')).catch(() => prompt('Copia el enlace:', u));
 }
 function pintar() {
   $('#estado').textContent = (B.modo === 'demo' ? 'DEMO · ' : '') + 'Asana ' + haceCuanto(B.synced_at);

@@ -104,6 +104,13 @@ try {
   // ---- plantillas: menú, creación con subtareas y fecha escalonada ----
   await page.evaluate(() => { cerrarFicha(); });
   await page.waitForTimeout(300);
+  // el data dir de test puede venir sin config.json: sembramos plantillas por la API real
+  await page.evaluate(() => fetch('/api/plantillas', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plantillas: [
+    { nombre: 'Alta de alquiler', proyecto: 'Rentals', dias: 2, subtareas: ['Contraseña', 'Fotocopias', 'Inventario', 'Fianza'] },
+    { nombre: 'Cierre contable', proyecto: 'Rentals', dias: 5, subtareas: ['Bancos', 'Facturas'] },
+  ] }) }));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.fila', { timeout: 15000 });
   ok('botón Plantilla visible al admin', await page.isVisible('#btn-plant'));
   await page.click('#btn-plant');
   await page.waitForSelector('#plant-menu.on', { timeout: 2000 });
@@ -198,6 +205,24 @@ try {
   await page.waitForTimeout(2500);
   const movida = await page.locator(`.kcol[data-col="${colsQ[tgt]}"] .kcard .t`, { hasText: tit }).count();
   ok('Matriz tablero: arrastrar mueve la tarea de cuadrante (Asana)', movida > 0, `«${tit.slice(0, 40)}» → ${colsQ[tgt]}`);
+  // ---- pestaña Formularios (admin) + formulario público ----
+  await page.click('#pest button:has-text("Formularios")');
+  await page.waitForTimeout(400);
+  ok('Formularios: pestaña y creador visibles', await page.isVisible('#fo-tit') && await page.isVisible('#fo-proy'));
+  await page.fill('#fo-tit', 'Incidencias UI'); await page.fill('#fo-proy', 'Rentals'); await page.fill('#fo-sec', 'En curso');
+  await page.click('.form-nuevo button:has-text("Crear")');
+  await page.waitForTimeout(1200);
+  ok('Formularios: crear deja fila con /f/', (await page.locator('.fila.proy[data-slug="incidencias-ui"]').count()) > 0);
+  const page2 = await browser.newPage();
+  await page2.goto(BASE + '/f/incidencias-ui', { waitUntil: 'domcontentloaded' });
+  ok('Form público: abre sin login', !(page2.url()).includes('/login') && await page2.isVisible('input[name=titulo]'));
+  await page2.fill('input[name=titulo]', 'Fregadero tapado'); await page2.fill('input[name=quien]', 'Laura');
+  await Promise.all([page2.waitForNavigation({ waitUntil: 'domcontentloaded' }), page2.click('button')]);
+  ok('Form público: enviar crea tarea y confirma', (await page2.locator('text=Recibido').count()) > 0);
+  await page2.close();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.fila', { timeout: 15000 });
+  ok('Formularios: la fila existe tras envío público', (await page.locator('.fila.proy[data-slug="incidencias-ui"]').count()) > 0);
   // ---- atajo t alterna lista/tablero ----
   await page.keyboard.press('t');
   await page.waitForTimeout(500);

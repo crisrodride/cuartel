@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS objetivos (
 CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT);
 CREATE TABLE IF NOT EXISTS suscripciones (endpoint TEXT PRIMARY KEY, creado TEXT);
 CREATE TABLE IF NOT EXISTS dependencias (task_gid TEXT NOT NULL, dep_gid TEXT NOT NULL, PRIMARY KEY (task_gid, dep_gid));
+CREATE TABLE IF NOT EXISTS formularios (slug TEXT PRIMARY KEY, titulo TEXT, proyecto TEXT, seccion TEXT, nota TEXT, creado TEXT);
+CREATE TABLE IF NOT EXISTS intake (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT, titulo TEXT, quien TEXT, created TEXT);
 `);
 // migración ligera: SQLite no admite IF NOT EXISTS en ADD COLUMN; repetir es no-op
 for (const col of ['estado TEXT', 'num_subtasks INTEGER DEFAULT 0', 'num_completed_subtasks INTEGER DEFAULT 0', 'completed_at TEXT', 'responsables TEXT']) {
@@ -207,6 +209,25 @@ async function cuerpo(req) {
   const raw = await new Promise((ok) => { let s = ''; req.on('data', (c) => (s += c)); req.on('end', () => ok(s)); });
   try { return JSON.parse(raw || '{}'); } catch { return Object.fromEntries(new URLSearchParams(raw)); }
 }
+const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// el formulario público se sirve solo, sin CSS de la app: lo mínimo y con su estilo
+const paginaForm = (interior) => `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>⚓ Cuartel — formulario</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;background:#0f1115;color:#e8eaed;display:grid;place-items:center;min-height:100vh;margin:0}
+.caja{background:#171a21;border:1px solid #262a35;border-radius:14px;padding:26px 28px;width:min(92vw,520px)}
+h1{font-size:17px;margin:0 0 4px}.sub{color:#8b93a5;font-size:13px;margin:0 0 18px}
+label{display:block;font-size:12px;color:#8b93a5;margin:14px 0 5px}input,textarea{width:100%;box-sizing:border-box;background:#0f1115;border:1px solid #2c3140;border-radius:9px;color:#e8eaed;padding:10px 12px;font:inherit}
+textarea{min-height:84px;resize:vertical}button{margin-top:20px;width:100%;background:#f0685c;color:#fff;border:0;border-radius:9px;padding:12px;font:inherit;font-weight:600;cursor:pointer}
+.hp{position:absolute;left:-9999px}a{color:#f0a35c}</style></head>
+<body><div class="caja"><div style="font-size:22px">⚓</div>${interior}</div></body></html>`;
+const paginaFormCampos = (f) => `<h1>${escHtml(f.titulo)}</h1><p class="sub">Va a «${escHtml(f.proyecto)}"${f.seccion ? ` / ${escHtml(f.seccion)}` : ''}. ${escHtml(f.nota || '')}</p>
+<form method="post" action="/f/${f.slug}">
+<label>Título de la tarea *</label><input name="titulo" required maxlength="160" placeholder="Qué hace falta" autofocus>
+<label>¿Quién lo manda?</label><input name="quien" maxlength="60" placeholder="Tu nombre">
+<label>Para antes de (opcional)</label><input name="due" type="date">
+<label>Detalle (opcional)</label><textarea name="detalle" maxlength="2000" placeholder="Contexto, enlaces, números…"></textarea>
+<div class="hp"><label>no rellenar</label><input name="hp" tabindex="-1" autocomplete="off"></div>
+<button>Enviar a Cristian</button></form>`;
 
 // ---------- vista tablero ----------
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }); // UTC+4: no cambiar de día a las 04:00
@@ -247,6 +268,7 @@ function board(usuario) {
     matriz, top3, bloqueados, proyectos, tareas: conBandera, hechas, responsables: sugResp,
     dependencias: paresDep.map((d) => [d.task_gid, d.dep_gid]),
     nombres_proyecto: db.prepare('SELECT DISTINCT proyecto FROM tareas ORDER BY proyecto').all().map((x) => x.proyecto),
+    formularios: u.admin ? db.prepare(`SELECT f.*, (SELECT COUNT(*) FROM intake i WHERE i.slug=f.slug) envios FROM formularios f ORDER BY f.creado DESC`).all() : [],
     objetivos: { principal: objs.find((o) => o.principal) || null, hijos: objs.filter((o) => !o.principal) },
   };
 }
@@ -283,6 +305,31 @@ const server = await import('node:http').then(({ createServer }) => createServer
       const tipo = p === '/sw.js' ? 'text/javascript; charset=utf-8'
         : p.endsWith('.png') ? 'image/png' : 'application/manifest+json; charset=utf-8';
       try { return send(res, 200, fs.readFileSync(path.join(HERE, p)), tipo, { 'Cache-Control': 'no-cache' }); } catch { return send(res, 404, { error: 'no existe ' + p }); }
+    }
+
+    // formularios de intake: públicos por slug (que otros te metan trabajo sin darles acceso)
+    const mf = p.match(/^\/f\/([a-z0-9-]+)$/);
+    if (mf) {
+      const f = db.prepare('SELECT * FROM formularios WHERE slug=?').get(mf[1]);
+      if (!f) return send(res, 404, paginaForm('<p>No existe ese formulario (o lo borramos).</p><p><a href="/">Ir al Cuartel</a></p>'));
+      if (req.method === 'GET') return send(res, 200, paginaForm(paginaFormCampos(f)), 'text/html; charset=utf-8');
+      const c = await cuerpo(req);
+      const titulo = String(c.titulo || '').trim().slice(0, 160);
+      if (!titulo) return send(res, 400, paginaForm('<p>Hace falta un título para la tarea.</p><p><a href="javascript:history.back()">Volver</a></p>'));
+      if (String(c.hp || '').length) return send(res, 200, paginaForm('<p>Recibido (gracias, bot).</p>')); // honeypot rellenado
+      const proy = (await fuente.projects()).find((x) => String(x.name).toLowerCase() === String(f.proyecto).toLowerCase());
+      if (!proy) return send(res, 502, paginaForm('<p>El proyecto de este formulario ya no existe en Asana. Avisa a Cristian.</p>'));
+      const quien = String(c.quien || '').trim().slice(0, 60);
+      const fch = /^\d{4}-\d{2}-\d{2}$/.test(String(c.due || '').trim()) ? String(c.due).trim() : null;
+      const notas = String(c.detalle || '').trim().slice(0, 2000);
+      let nueva;
+      try {
+        nueva = await fuente.createTask({ nombre: titulo + (quien ? ` — de ${quien}` : ''), proyecto_gid: proy.gid, due: fch, seccion: f.seccion || null });
+        if (notas) await fuente.addStory(nueva.gid, `📨 Formulario «${f.titulo}"${quien ? ` por ${quien}` : ''}:\n${notas}`);
+      } catch (e) { return send(res, 502, paginaForm(`<p>Asana dijo no: ${String(e?.message || e).slice(0, 140)}</p><p><a href="javascript:history.back()">Reintentar</a></p>`)); }
+      db.prepare('INSERT INTO intake (slug,titulo,quien,created) VALUES (?,?,?,?)').run(f.slug, titulo, quien || null, new Date().toISOString());
+      syncSegura().catch(() => {});
+      return send(res, 200, paginaForm(`<p style="font-size:19px">✅ Recibido: <b>${escHtml(titulo)}</b></p><p>En «${escHtml(f.proyecto)}"${f.seccion ? ` / ${escHtml(f.seccion)}` : ''}. <a href="/f/${f.slug}">Meter otra</a> · <a href="/">Cuartel</a></p>`));
     }
 
     if (!autenticado(req)) {
@@ -515,6 +562,27 @@ const server = await import('node:http').then(({ createServer }) => createServer
         .run(m[1], t.nombre, decision, nota || null, new Date().toISOString());
       await syncSegura().catch(() => {}); // si la sync de después falla, la decisión ya está escrita: se ve en last_sync_error
       return send(res, 200, { ok: true, decision, tarea: t.nombre });
+    }
+    // ---------- formularios de intake (admin): links públicos que crean tareas ----------
+    if (p === '/api/formularios' && req.method === 'POST') {
+      const u2 = usuarioActual(req);
+      if (!u2?.admin) return send(res, 403, { error: 'solo el admin crea formularios' });
+      const { titulo, proyecto, seccion, nota } = await cuerpo(req);
+      if (!titulo || !proyecto) return send(res, 400, { error: 'titulo y proyecto son obligatorios' });
+      const base = String(titulo).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'form';
+      let slug = base, k = 2;
+      while (db.prepare('SELECT 1 FROM formularios WHERE slug=?').get(slug)) slug = `${base}-${k++}`;
+      db.prepare('INSERT INTO formularios (slug,titulo,proyecto,seccion,nota,creado) VALUES (?,?,?,?,?,?)')
+        .run(slug, String(titulo).trim().slice(0, 80), String(proyecto).trim(), String(seccion || '').trim() || null, String(nota || '').trim() || null, new Date().toISOString());
+      return send(res, 200, { ok: true, slug });
+    }
+    if (p === '/api/formularios/borrar' && req.method === 'POST') {
+      const u2 = usuarioActual(req);
+      if (!u2?.admin) return send(res, 403, { error: 'solo el admin borra formularios' });
+      const { slug } = await cuerpo(req);
+      db.prepare('DELETE FROM formularios WHERE slug=?').run(String(slug || ''));
+      db.prepare('DELETE FROM intake WHERE slug=?').run(String(slug || ''));
+      return send(res, 200, { ok: true });
     }
     // mover tarea de cuadrante en la Matriz: arrastrar en el tablero → sección de Asana
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/cuadrante$/)) && req.method === 'POST') {
