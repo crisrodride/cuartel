@@ -652,6 +652,14 @@ const server = await import('node:http').then(({ createServer }) => createServer
       db.prepare('UPDATE tareas SET notas=?, actualizado=? WHERE gid=?').run(String(notas ?? ''), new Date().toISOString(), m[1]);
       return send(res, 200, { ok: true });
     }
+    if ((m = p.match(/^\/api\/tarea\/([^/]+)\/titulo$/)) && req.method === 'POST') {
+      const { titulo } = await cuerpo(req);
+      const nombre = String(titulo ?? '').trim().slice(0, 300);
+      if (!nombre) return send(res, 400, { error: 'el título no puede quedar vacío' });
+      await fuente.renameTask(m[1], nombre);
+      db.prepare('UPDATE tareas SET nombre=?, actualizado=? WHERE gid=?').run(nombre, new Date().toISOString(), m[1]);
+      return send(res, 200, { ok: true, nombre });
+    }
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/decidir$/)) && req.method === 'POST') {
       const { decision, nota } = await cuerpo(req);
       if (!['aprobado', 'rechazado', 'cambios'].includes(decision)) return send(res, 400, { error: 'decision ha de ser aprobado|rechazado|cambios' });

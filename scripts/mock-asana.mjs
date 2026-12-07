@@ -57,6 +57,7 @@ createServer(async (req, res) => {
   if ((m = p.match(/^\/tasks\/([^/]+)$/)) && req.method === 'PUT') {
     const d = body.data || {};
     if ('completed' in d) await f.complete(m[1], d.completed);
+    if ('name' in d) await f.renameTask(m[1], d.name);
     if ('notes' in d) await f.setNotes(m[1], d.notes);
     if ('due_on' in d) await f.setDue(m[1], d.due_on);
     if ('assignee' in d) await f.assignTask(m[1], d.assignee);

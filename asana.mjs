@@ -84,6 +84,7 @@ function asanaFuente({ token, base, workspace }) {
     async addTag(tareaGid, tagGid) { await req(base, token, 'POST', `/tasks/${tareaGid}/addTag`, { data: { tag: tagGid } }); },
     async removeTag(tareaGid, tagGid) { await req(base, token, 'POST', `/tasks/${tareaGid}/removeTag`, { data: { tag: tagGid } }); },
     async setNotes(gid, notes) { const j = await req(base, token, 'PUT', `/tasks/${gid}`, { data: { notes } }); return j.data; },
+    async renameTask(gid, nombre) { const j = await req(base, token, 'PUT', `/tasks/${gid}`, { data: { name: nombre } }); return j.data; },
     async setDue(gid, due) { const j = await req(base, token, 'PUT', `/tasks/${gid}`, { data: { due_on: due || null } }); return j.data; },
     async assignTask(gid, userGid) { const j = await req(base, token, 'PUT', `/tasks/${gid}`, { data: { assignee: userGid || null } }); return j.data; },
     async detail(gid) { const j = await req(base, token, 'GET', `/tasks/${gid}?opt_fields=gid,name,notes,completed,due_on,assignee.name,tags.name,num_subtasks`); return j.data; },

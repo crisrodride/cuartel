@@ -45,8 +45,9 @@ try {
   await page.click('#n-ok');
   const cerrato = await page.waitForFunction(() => !document.querySelector('#modal').classList.contains('on'), { timeout: 8000 }).then(() => true).catch(() => false);
   ok('modal se cierra tras crear', cerrato);
+  const creaOk = await page.waitForFunction(() => B.tareas.some((t) => t.nombre.includes('creada desde la UI')), null, { timeout: 10000 }).then(() => true).catch(() => false);
   const g1 = await page.evaluate(() => B.tareas.find((t) => t.nombre.includes('creada desde la UI'))?.gid || null);
-  ok('tarea nueva aparece en el board', !!g1, String(g1));
+  ok('tarea nueva aparece en el board', creaOk, String(g1));
 
   // dependencias: la nueva depende de otra cualquiera; vista Todas para ver la fila segura
   const g2 = await page.evaluate((gg) => B.tareas.find((t) => t.gid !== gg).gid, g1);
@@ -241,6 +242,79 @@ try {
   await page.keyboard.press('t');
   await page.waitForTimeout(500);
   ok('atajo t vuelve a lista', (await page.locator('.fila').count()) > 0);
+  await page.click('#pest button:has-text("Mis tareas")');
+  await page.waitForTimeout(400);
+  // ---- ficha rediseñada: segmento de estado, título editable, pie de acción ----
+  const g3 = await page.evaluate(() => B.tareas.find((t) => !t.completed).gid);
+  await page.evaluate((gg) => abrirFicha(gg), g3);
+  await page.waitForSelector('#ficha.on');
+  await page.waitForTimeout(600);
+  ok('ficha: título editable #f-titulo', await page.isVisible('#f-titulo') && (await page.getAttribute('#f-titulo', 'contenteditable')) === 'true');
+  ok('ficha: migas con proyecto › sección', (await page.locator('.f-migas').count()) === 1);
+  const nSeg = await page.locator('.f-seg button').count();
+  ok('ficha: segmento de 4 estados', nSeg === 4, 'botones=' + nSeg);
+  ok('ficha: pie con acción principal', await page.isVisible('.f-pie .bt.ok'));
+  ok('ficha: sin select de estado antiguo', (await page.locator('#ficha-cuerpo select.est').count()) === 0);
+  // cambiar a «En espera» pulsando la pastilla
+  await page.locator('.f-seg button:has-text("En espera")').click();
+  await page.waitForTimeout(1500);
+  const espOk = await page.evaluate((gg) => B.tareas.find((t) => t.gid === gg)?.estado, g3);
+  ok('ficha: pastilla cambia estado en Asana', espOk === 'En espera', String(espOk));
+  ok('ficha: pastilla activa resaltada', (await page.locator('.f-seg button.on').innerText()) === 'En espera');
+  // renombrar desde el título
+  await page.evaluate(() => { const el = document.querySelector('#f-titulo'); el.focus(); el.textContent = 'Título renombrado UI'; el.blur(); });
+  const renOk = await page.waitForFunction((gg) => B.tareas.find((t) => t.gid === gg)?.nombre === 'Título renombrado UI', g3, { timeout: 9000 }).then(() => true).catch(() => false);
+  ok('ficha: renombrar persiste en el board', renOk);
+  const renSrv = await page.evaluate(async (gg) => (await (await fetch('/api/board')).json()).tareas.find((t) => t.gid === gg)?.nombre, g3);
+  ok('ficha: renombrado confirmado en el servidor', String(renSrv) === 'Título renombrado UI', String(renSrv));
+  // marcar hecha y devolver desde el pie
+  await page.click('.f-pie .bt.ok');
+  const hechaOk = await page.waitForFunction((gg) => (B.hechas || []).some((t) => t.gid === gg), g3, { timeout: 9000 }).then(() => true).catch(() => false);
+  ok('ficha: pie marca hecha', hechaOk);
+  const devLbl = await page.waitForFunction(() => document.querySelector('.f-pie .bt')?.textContent?.includes('Devolver'), null, { timeout: 9000 }).then(() => true).catch(() => false);
+  ok('ficha: hecha muestra «Devolver» en el pie', devLbl);
+  await page.click('.f-pie .bt');
+  const devOk = await page.waitForFunction((gg) => B.tareas.some((t) => t.gid === gg) && !(B.hechas || []).some((t) => t.gid === gg), g3, { timeout: 9000 }).then(() => true).catch(() => false);
+  ok('ficha: devolver deja la tarea abierta', devOk);
+  await page.evaluate(() => cerrarFicha());
+  await page.waitForTimeout(300);
+  // ---- menú de usuario + ajustes + atajos + densidad ----
+  ok('avatar de usuario visible', await page.isVisible('#u-av'));
+  await page.click('#u-av');
+  await page.waitForTimeout(300);
+  ok('menú de usuario abre', await page.evaluate(() => document.querySelector('#u-menu').classList.contains('on')));
+  ok('menú con ajustes y atajos', (await page.locator('#u-menu .u-item').count()) >= 3);
+  await page.click('#u-menu .u-item:has-text("Ajustes")');
+  await page.waitForTimeout(400);
+  ok('modal de ajustes abre', await page.evaluate(() => document.querySelector('#cfg').classList.contains('on')));
+  ok('ajustes: toggles de tema y densidad', (await page.locator('#cfg .sw').count()) === 2);
+  await page.locator('#cfg .sw').nth(1).click();
+  await page.waitForTimeout(400);
+  const densD = await page.evaluate(() => (document.body.dataset.dens || '') + '|' + localStorage.getItem('matriz-a'));
+  ok('ajustes: densidad compacta activa', densD.startsWith('compacta'), densD);
+  await page.evaluate(() => { document.querySelectorAll('#cfg .sw')[1].click(); });
+  await page.waitForTimeout(400);
+  ok('ajustes: densidad vuelve a normal', (await page.evaluate(() => document.body.dataset.dens || 'normal')) === 'normal');
+  await page.locator('#cfg .sw').nth(0).click();
+  await page.waitForTimeout(400);
+  const temaD = await page.evaluate(() => document.documentElement.dataset.tema || '');
+  ok('ajustes: toggle de tema cambia', ['oscuro', 'claro'].includes(temaD), temaD);
+  await page.locator('#cfg .sw').nth(0).click();
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  ok('ajustes: Esc cierra el modal', !(await page.evaluate(() => document.querySelector('#cfg').classList.contains('on'))));
+  await page.click('#u-av');
+  await page.click('#u-menu .u-item:has-text("Atajos")');
+  await page.waitForTimeout(400);
+  ok('atajos: modal con teclas', (await page.locator('#atajos .kcap').count()) >= 6);
+  await page.screenshot({ path: '/tmp/ui-atajos.png' });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  // ---- resumen con cuerpo scrollable ----
+  await page.click('#pest button:has-text("Resumen")');
+  await page.waitForTimeout(500);
+  ok('Resumen: 4 cuerpos .res-cuerpo', (await page.locator('.res-card .res-cuerpo').count()) === 4);
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
   ok('sin errores JS en la página', errs.length === 0, errs.join(' | '));

@@ -60,7 +60,7 @@
   /* ficha de detalle (panel derecho) */
   #fondo-ficha { position: fixed; inset: 0; background: rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 40; }
   #fondo-ficha.on { opacity: 1; pointer-events: auto; }
-  #ficha { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 94vw); background: var(--sup); border-left: 1px solid var(--borde); box-shadow: -12px 0 32px rgba(15,23,42,.16); transform: translateX(102%); transition: transform .18s; z-index: 41; overflow-y: auto; }
+  #ficha { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 96vw); background: var(--sup); border-left: 1px solid var(--borde); box-shadow: -12px 0 32px rgba(15,23,42,.16); transform: translateX(102%); transition: transform .18s; z-index: 41; overflow-y: auto; overscroll-behavior: contain; }
   #ficha.on { transform: none; }
   /* modal de nueva tarea */
   #modal-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 50; }
@@ -82,9 +82,12 @@
   .plant-menu .p-item:hover { background: var(--pri-soft, rgba(240,104,92,.09)); }
   .plant-menu .p-item small { display: block; color: var(--mut); font-size: 11px; margin-top: 2px; }
   .plant-menu .p-vac { padding: 8px 10px; font-size: 12px; color: var(--mut); }
-  .res { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; padding: 4px 0 20px; align-items: start; }
-  .res-card { background: var(--sup); border: 1px solid var(--borde); border-radius: 12px; padding: 14px 16px; }
-  .res-card h4 { margin: 0 0 10px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); font-weight: 600; }
+  /* paneles: tarjetas todas a la misma altura; si el listado crece, se desplaza dentro (nada se corta ni movía el resto) */
+  .res { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; padding: 4px 0 20px; align-items: stretch; }
+  .res-card { background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; padding: 15px 17px; display: flex; flex-direction: column; box-shadow: var(--sombra); }
+  .res-cuerpo { flex: 1; min-height: 104px; max-height: 236px; overflow: auto; margin: 0 -6px; padding: 0 6px; scrollbar-width: thin; }
+  .res-card h4 { margin: 0 0 10px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
+  .res-card h4 .sub { text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 11px; margin-left: auto; color: var(--mut); opacity: .85; }
   .res-big { font-size: 26px; font-weight: 700; line-height: 1.1; }
   .res-big small { font-size: 11px; font-weight: 500; color: var(--mut); display: block; margin-top: 2px; }
   .barras { display: flex; align-items: flex-end; gap: 3px; height: 96px; margin-top: 10px; }
@@ -103,6 +106,7 @@
   .res-row .fill.gris { background: var(--mut); opacity: .5; }
   .res-row .n { font-variant-numeric: tabular-nums; color: var(--mut); min-width: 28px; text-align: right; font-weight: 600; }
   .res-row .n.rojo { color: var(--venc); }
+  .res-row .n.verde { color: var(--ok); }
   .vacio-txt2 { font-size: 13px; color: var(--mut); padding: 6px 0; }
   .tl { padding-bottom: 20px; overflow-x: auto; }
   .tl-row { display: flex; align-items: center; border-bottom: 1px solid var(--blando); min-width: 760px; }
@@ -142,16 +146,53 @@
   .k-dec .bt { flex: 1; padding: 5px 6px; font-size: 12px; }
   .cand { font-size: 11px; margin-right: 3px; opacity: .75; }
   .dep { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
-  .f-cab { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--blando); position: sticky; top: 0; background: var(--sup); }
+  /* ficha: cabecera pegajosa con migas, título editable y utilidades */
+  .f-cab { display: flex; align-items: flex-start; gap: 10px; padding: 13px 14px 11px; border-bottom: 1px solid var(--borde); position: sticky; top: 0; background: var(--sup); z-index: 3; }
+  .f-titwrap { flex: 1; min-width: 0; }
+  .f-migas { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--mut); margin-bottom: 5px; flex-wrap: wrap; }
+  .f-migas .flecha { opacity: .5; }
+  #f-titulo { outline: none; border-radius: 7px; padding: 1px 5px; margin-left: -5px; cursor: text; }
+  #f-titulo:hover { background: var(--sup2); }
+  #f-titulo:focus { background: var(--sup2); box-shadow: 0 0 0 2px color-mix(in srgb, var(--acento) 30%, transparent); }
+  .f-tools { display: flex; gap: 2px; flex: none; }
+  /* estado como pastillas grandes: se ve y se pulsa sin menús */
+  .f-seg { display: flex; gap: 5px; padding: 11px 14px; border-bottom: 1px solid var(--borde); background: var(--sup2); }
+  .f-seg button { flex: 1; min-width: 0; height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 9px; font: inherit; font-size: 12px; font-weight: 600; color: var(--mut); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: .1s; }
+  .f-seg button:hover { border-color: var(--pri); color: var(--pri); }
+  .f-seg button.on { background: var(--pri); border-color: var(--pri); color: #fff; }
+  .f-seg button.on.proceso { background: #2563eb; border-color: #2563eb; }
+  .f-seg button.on.espera { background: #b45309; border-color: #b45309; }
+  .f-seg button.on.revision { background: #7c3aed; border-color: #7c3aed; }
+  /* datos clave en dos columnas, sin que parezca un formulario */
+  .f-datos { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--borde); }
+  .f-dato { padding: 11px 16px; min-width: 0; }
+  .f-dato + .f-dato { border-left: 1px solid var(--borde); }
+  .f-dato .lab { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); font-weight: 700; margin-bottom: 6px; }
+  .f-quick { display: flex; gap: 4px; margin-top: 7px; flex-wrap: wrap; }
+  .f-quick button { border: 1px solid var(--borde); background: var(--sup); color: var(--mut); font: inherit; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; cursor: pointer; }
+  .f-quick button:hover { border-color: var(--pri); color: var(--pri); }
+  .f-empty { font-size: 12.5px; color: var(--mut); background: var(--sup2); border: 1px dashed var(--borde); border-radius: 9px; padding: 9px 11px; }
   .chips { display: inline-flex; gap: 4px; }
   .chip-f { border: 1px solid var(--borde); background: var(--sup); color: var(--mut); font-size: 12px; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
   .chip-f:hover { border-color: var(--pri); color: var(--pri); }
   .chip-f.on { background: var(--pri); border-color: var(--pri); color: #fff; }
-  .f-cab h2 { font-size: 17px; font-weight: 650; line-height: 1.3; letter-spacing: -.01em; margin: 0; flex: 1; min-width: 0; }
-  .f-sec { padding: 12px 16px; border-bottom: 1px solid var(--borde); }
-  .f-sec h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); margin: 0 0 8px; }
+  .f-cab h2 { font-size: 18px; font-weight: 700; line-height: 1.32; letter-spacing: -.015em; margin: 0; word-break: break-word; }
+  .f-sec { padding: 14px 16px; border-bottom: 1px solid var(--borde); }
+  .f-sec h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); margin: 0 0 9px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+  .f-sec h3 .cnt { font-size: 11px; color: var(--mut); font-weight: 600; text-transform: none; letter-spacing: 0; opacity: .8; }
+  /* barra de progreso de subtareas */
+  .f-prog { height: 5px; border-radius: 99px; background: var(--sup2); overflow: hidden; margin: 0 0 9px; }
+  .f-prog div { height: 100%; background: var(--acento); border-radius: 99px; transition: width .2s; }
+  /* pie pegajoso: la acción principal siempre a mano */
+  .f-pie { position: sticky; bottom: 0; background: var(--sup); border-top: 1px solid var(--borde); padding: 10px 14px; display: flex; gap: 8px; align-items: center; z-index: 3; }
+  .f-pie .bt { flex: 1; height: 38px; font-size: 13.5px; font-weight: 650; }
+  .f-pie .bt.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .f-pie .bt.ok:hover { filter: brightness(.94); }
   .f-meta { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--mut); }
-  .f-notas { width: 100%; min-height: 90px; border: 1px solid var(--borde); border-radius: 8px; background: var(--sup2); color: var(--tx); padding: 8px 10px; font: inherit; font-size: 13.5px; resize: vertical; box-sizing: border-box; }
+  .f-notas { width: 100%; min-height: 96px; border: 1px solid var(--borde); border-radius: 9px; background: var(--sup2); color: var(--tx); padding: 9px 11px; font: inherit; font-size: 13.5px; line-height: 1.45; resize: vertical; box-sizing: border-box; }
+  .f-notas:focus, .cform textarea:focus, .radd input:focus, .st-form input:focus, .f-fecha input:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 14%, transparent); }
+  .f-ind { font-size: 11px; color: var(--mut); margin-top: 4px; min-height: 14px; }
+  .f-ind.guardado { color: var(--ok); }
   .st { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13.5px; }
   .st input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--acento); flex: none; }
   .st.hecha span { text-decoration: line-through; color: var(--mut); }
@@ -169,7 +210,45 @@
   .radd input { flex: 1; height: 30px; border: 1px solid var(--borde); background: var(--sup2); border-radius: 8px; padding: 0 10px; color: var(--tx); min-width: 0; }
   /* fecha editable en ficha */
   .f-fecha { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .f-fecha input[type=date] { height: 30px; border: 1px solid var(--borde); background: var(--sup2); border-radius: 8px; padding: 0 8px; color: var(--tx); font: inherit; font-size: 13px; }
+  .f-fecha input[type=date] { height: 30px; border: 1px solid var(--borde); background: var(--sup2); border-radius: 8px; padding: 0 8px; color: var(--tx); font: inherit; font-size: 13px; max-width: 100%; }
+  /* comentarios más legibles */
+  .com:first-of-type { padding-top: 2px; }
+  .com .texto { background: var(--sup2); border-radius: 3px 10px 10px 10px; padding: 7px 10px; margin-top: 3px; }
+
+  /* ---- menú de usuario (perfil / ajustes / salir) ---- */
+  .u-wrap { position: relative; }
+  .u-av { width: 30px; height: 30px; border-radius: 999px; border: 1px solid var(--borde); background: hsl(var(--h, 210) 62% 46%); color: #fff; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; display: grid; place-items: center; padding: 0; }
+  .u-av:hover { filter: brightness(1.08); }
+  .u-menu { position: absolute; right: 0; top: 36px; width: 244px; background: var(--sup); border: 1px solid var(--borde); border-radius: 12px; box-shadow: 0 14px 40px rgba(15,23,42,.18); padding: 6px; z-index: 45; display: none; }
+  .u-menu.on { display: block; }
+  .u-cab { padding: 9px 10px 10px; border-bottom: 1px solid var(--blando); margin-bottom: 5px; }
+  .u-cab b { display: block; font-size: 13.5px; }
+  .u-cab span { font-size: 11.5px; color: var(--mut); }
+  .u-item { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; padding: 8px 10px; border: 0; background: none; border-radius: 8px; font: inherit; font-size: 13px; color: var(--tx); cursor: pointer; text-decoration: none; }
+  .u-item:hover { background: var(--sup2); }
+  .u-item .k { margin-left: auto; font-size: 11px; color: var(--mut); }
+  .u-item.peligro { color: var(--venc); }
+  /* modal de ajustes */
+  #cfg-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 52; }
+  #cfg-fondo.on { opacity: 1; pointer-events: auto; }
+  #cfg, #atajos { position: fixed; top: 8vh; left: 50%; transform: translate(-50%, -8px) scale(.98); width: min(480px, 94vw); max-height: 84vh; overflow: auto; background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 18px 48px rgba(15,23,42,.22); z-index: 53; opacity: 0; pointer-events: none; transition: .15s; }
+  #cfg.on, #atajos.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); }
+  .kcap { font-size: 11px; color: var(--mut); border: 1px solid var(--borde); border-radius: 6px; padding: 2px 7px; background: var(--sup2); white-space: nowrap; }
+  .cfg-cab { display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--borde); position: sticky; top: 0; background: var(--sup); }
+  .cfg-cab h2 { font-size: 15px; font-weight: 700; margin: 0; flex: 1; }
+  .cfg-sec { padding: 13px 16px; border-bottom: 1px solid var(--blando); }
+  .cfg-sec > h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); margin: 0 0 9px; font-weight: 700; }
+  .cfg-fila { display: flex; align-items: center; gap: 10px; font-size: 13.5px; padding: 4px 0; }
+  .cfg-fila .desc { flex: 1; min-width: 0; }
+  .cfg-fila .desc small { display: block; color: var(--mut); font-size: 11.5px; margin-top: 1px; }
+  .sw { width: 40px; height: 23px; border-radius: 999px; border: 1px solid var(--borde); background: var(--sup2); position: relative; cursor: pointer; flex: none; padding: 0; transition: .12s; }
+  .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: .12s; }
+  .sw.on { background: var(--pri); border-color: var(--pri); }
+  .sw.on::after { left: 19px; }
+  /* densidad compacta de la tabla */
+  [data-dens=compacta] .fila { min-height: 34px; }
+  [data-dens=compacta] .fila > div { padding: 3px 10px; }
+  [data-dens=compacta] .titt { font-size: 13px; }
   /* comentarios (viven en Asana) */
   .com { display: flex; gap: 8px; padding: 8px 0; }
   .com + .com { border-top: 1px solid var(--borde); }
@@ -229,8 +308,15 @@
     <h1>⚓ Cuartel <span id="quien" style="font-size:12px;font-weight:500;opacity:.55"></span></h1><span class="esp"></span>
     <span class="estado" id="estado"></span>
     <button class="ic" onclick="sincronizarAhora().then(cargar).catch(e=>toast('Sync falló: '+e.message))" title="Sincronizar con Asana">⟳</button>
-    <button class="ic" onclick="cambiarTema()" title="Claro / oscuro">◐</button>
     <button class="ic" id="avisos" onclick="activarAvisos()" title="Avisos push en este dispositivo">🔔</button>
+    <span class="u-wrap"><button class="u-av" id="u-av" onclick="toggleUsuario(event)" title="Tu cuenta y ajustes">—</button>
+      <div class="u-menu" id="u-menu">
+        <div class="u-cab"><b id="u-nombre">—</b><span id="u-rol">—</span></div>
+        <button class="u-item" onclick="cerrarMenuU(); abrirCfg()">⚙︎ Ajustes <span class="k">tema, vista, avisos</span></button>
+        <button class="u-item" onclick="cerrarMenuU(); cambiarTema()">◐ Cambiar tema <span class="k" id="u-tema">—</span></button>
+        <button class="u-item" onclick="cerrarMenuU(); abrirAtajos()">⌨️ Atajos de teclado <span class="k">/ j k n t</span></button>
+        <a class="u-item peligro" href="/salir" title="Cierra la sesión en este navegador">⎋ Cerrar sesión</a>
+      </div></span>
     <span id="plant-env"><button class="bt" id="btn-plant" onclick="togglePlantillas(event)" title="Crear desde plantilla" style="display:none">📋&#8201;Plantilla ▾</button><div class="plant-menu" id="plant-menu"></div></span>
     <button class="bt pri" id="btn-nueva" onclick="abrirNueva()" title="Nueva tarea (tecla n)" style="display:none">+ Tarea</button>
   </div>
@@ -251,10 +337,14 @@
   <label>Fecha<input type="date" id="n-fecha"></label>
   <div class="pie"><button class="bt" onclick="cerrarNueva()">Cancelar</button><button class="bt pri" id="n-ok" onclick="crearNueva()">Crear tarea</button></div>
 </div>
+<div id="cfg-fondo" onclick="cerrarCfg(); cerrarAtajos()"></div>
+<div id="cfg"></div>
+<div id="atajos"></div>
 <script src="/variante/comun.js"></script>
 <script>
 let B = null;
-const ST = Object.assign({ vista: 'mis', q: '', agrupar: 'fecha', soloMias: true, cerrados: {}, filtro: 'todas', modo: 'lista' }, JSON.parse(localStorage.getItem('matriz-a') || '{}'));
+const ST = Object.assign({ vista: 'mis', q: '', agrupar: 'fecha', soloMias: true, cerrados: {}, filtro: 'todas', modo: 'lista', dens: 'normal' }, JSON.parse(localStorage.getItem('matriz-a') || '{}'));
+if (ST.dens === 'compacta') document.body.dataset.dens = 'compacta';
 // modo: 'lista' | 'tablero' — la vista de tablero (ex-variante B) es un formato más dentro de cada pestaña
 const MODO_TAB = ['mis', 'todas', 'matriz', 'decide', 'hechas', 'proyectos'];
 const FILTRO_OK = (t) => {
@@ -266,7 +356,7 @@ const FILTRO_OK = (t) => {
 };
 const guardar = () => localStorage.setItem('matriz-a', JSON.stringify(ST));
 
-async function cargar() { B = await api('/api/board'); if ($('#quien')) $('#quien').textContent = B.quien ? '· ' + B.quien : ''; pintar(); if (B.usuario && B.usuario.admin) cargarPlantillas(); }
+async function cargar() { B = await api('/api/board'); if ($('#quien')) $('#quien').textContent = B.quien ? '· ' + B.quien : ''; pintar(); pintaUsuario(); if (B.usuario && B.usuario.admin) cargarPlantillas(); }
 // ---- plantillas de tareas (recetarios propios) ----
 let PLANTILLAS = [];
 async function cargarPlantillas() {
@@ -318,10 +408,10 @@ function pintarResumen() {
   const estHtml = EST_ORDEN.filter((e) => estMap.has(e)).map((e) => `<div class="res-row"><span>${e}</span><div class="track"><div class="fill gris" style="width:${Math.round((estMap.get(e) / B.tareas.length) * 100)}%"></div></div><span class="n">${estMap.get(e)}</span></div>`).join('') || '<div class="vacio-txt2">Nada abierto.</div>';
   const vencTot = B.tareas.filter((t) => t.vencida).length;
   return `<div class="res">
-    <div class="res-card"><h4>Ritmo</h4><div class="res-big">${h7} hechas<small>últimos 7 días · ${h30} en 30 días · ${vencTot} vencidas abiertas</small></div>${barras}</div>
-    <div class="res-card"><h4>Vencidas por proyecto</h4>${venHtml}</div>
-    <div class="res-card"><h4>Carga por persona (abiertas)</h4>${carHtml}</div>
-    <div class="res-card"><h4>Tareas por estado</h4>${estHtml}</div>
+    <div class="res-card"><h4>Ritmo</h4><div class="res-cuerpo"><div class="res-big">${h7} hechas<small>últimos 7 días · ${h30} en 30 días · ${vencTot} vencidas abiertas</small></div>${barras}</div></div>
+    <div class="res-card"><h4>Vencidas por proyecto</h4><div class="res-cuerpo">${venHtml}</div></div>
+    <div class="res-card"><h4>Carga por persona (abiertas)</h4><div class="res-cuerpo">${carHtml}</div></div>
+    <div class="res-card"><h4>Tareas por estado</h4><div class="res-cuerpo">${estHtml}</div></div>
   </div>`;
 }
 
@@ -672,33 +762,71 @@ async function pintarFicha() {
   RESP = parseResp(t);
   DEPS = (d.dependencias?.bloquea_por || []).map((x) => ({ gid: x.gid, nombre: x.nombre || '(fuera del espejo)', completada: !!x.completed }));
   const coms = d.comentarios || [];
+  const SEG_CLS = { 'En proceso': 'proceso', 'En espera': 'espera', 'En revisión': 'revision' };
+  const estado = t.estado || 'Sin empezar';
+  const subs = d.subtasks || [];
+  const subsHechas = subs.filter((s) => s.completed).length;
+  const hoyISOm = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
   $('#ficha-cuerpo').innerHTML = `
-    <div class="f-cab"><h2>${esc(t.nombre)}</h2><button class="ic" onclick="duplicarFicha()" title="Duplicar en el mismo proyecto y sección">⧉</button><a class="ic" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a><button class="ic" onclick="cerrarFicha()" title="Cerrar">✕</button></div>
-    <div class="f-sec f-meta">${chipProy(t.proyecto)} ${fechaChip({ due: t.due, vencida: !!t.due && t.due < new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }) })} ${avatar(t.asignado)} <span class="sec">${esc(t.seccion || '—')}</span></div>
-    <div class="f-sec"><h3>Estado</h3>${estSel(t)}</div>
-    <div class="f-sec"><h3>Fecha de vencimiento</h3>
-      <div class="f-fecha"><input type="date" id="f-fecha" value="${t.due || ''}" onchange="cambiaFecha(this.value)"><button class="bt" onclick="cambiaFecha('')">Sin fecha</button>${t.due ? fechaChip(t) : ''}</div>
+    <div class="f-cab">
+      <div class="f-titwrap">
+        <div class="f-migas">${chipProy(t.proyecto)}<span class="flecha">›</span><span>${esc(t.seccion || 'sin sección')}</span></div>
+        <h2 id="f-titulo" contenteditable="true" spellcheck="false" title="Clic para renombrar · Enter guarda" onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur(); }" onpaste="event.preventDefault(); document.execCommand('insertText', false, event.clipboardData.getData('text'))">${esc(t.nombre)}</h2>
+      </div>
+      <div class="f-tools"><button class="ic" onclick="duplicarFicha()" title="Duplicar en el mismo proyecto y sección">⧉</button><a class="ic" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a><button class="ic" onclick="cerrarFicha()" title="Cerrar (Esc)">✕</button></div>
+    </div>
+    ${t.completed
+      ? `<div class="f-seg"><button class="on" style="background:var(--ok);border-color:var(--ok)">✓ Completada</button></div>`
+      : `<div class="f-seg">${ESTADOS_UI.map((e) => `<button class="${estado === e ? 'on ' + (SEG_CLS[e] || '') : ''}" onclick="cambiaEstado('${t.gid}', '${e}')">${e}</button>`).join('')}</div>`}
+    <div class="f-datos">
+      <div class="f-dato"><div class="lab">Vencimiento</div>
+        <div class="f-fecha"><input type="date" id="f-fecha" value="${t.due || ''}" onchange="cambiaFecha(this.value)">${t.due && t.due < hoyISOm ? fechaChip(t) : ''}</div>
+        <div class="f-quick"><button onclick="cambiaFecha('${diaISO(0)}')">Hoy</button><button onclick="cambiaFecha('${diaISO(1)}')">Mañana</button><button onclick="cambiaFecha('${diaISO(7)}')">+1 sem</button><button onclick="cambiaFecha('')">Sin fecha</button></div>
+      </div>
+      <div class="f-dato"><div class="lab">Asignado · Responsables</div>
+        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">${avatar(t.asignado)}<span style="font-size:13px">${esc(t.asignado || 'Sin asignar')}</span>
+          <span class="chips">${RESP.map((n) => `<span class="chip-f on" title="Quitar: clic en ✕" style="cursor:default">${esc(n)} <button style="border:0;background:none;cursor:pointer;color:inherit;font-size:11px" onclick="quitarResp('${esc(n).replace(/'/g, '&#39;')}')">✕</button></span>`).join('')}</span>
+        </div>
+        <div class="radd" style="margin-top:6px"><input id="f-resp" list="f-resp-list" placeholder="+ responsable" onkeydown="if (event.key === 'Enter') addResp()"><datalist id="f-resp-list">${(B.responsables || []).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></div>
+      </div>
     </div>
     <div class="f-sec"><h3>Dependencias · Cuartel</h3>
       <div class="rchips">${DEPS.length ? DEPS.map((x) => `<span class="rchip" title="${x.completada ? 'Terminada: ya no bloquea' : 'Bloquea hasta terminarla'}">${x.completada ? '✅' : '🔒'}<span class="linkt" style="cursor:pointer" onclick="irDep('${x.gid}')">${esc(x.nombre)}</span><button title="Quitar dependencia" onclick="quitarDep('${x.gid}')">✕</button></span>`).join('') : '<span class="sec">Sin dependencias. Esta tarea irá 🔒 hasta que se terminen las que pongas aquí.</span>'}</div>
       ${(d.dependencias?.bloquea || []).length ? `<div style="font-size:11px;color:var(--mut);margin-top:6px">Bloquea a: ${d.dependencias.bloquea.map((x) => `<span class="linkt" style="cursor:pointer" onclick="irDep('${x.gid}')">${esc(x.nombre)}</span>`).join(', ')}</div>` : ''}
       <div class="radd"><input id="f-dep" list="f-dep-list" placeholder="Depende de… (busca por título)" onkeydown="if (event.key === 'Enter') addDep()"><datalist id="f-dep-list">${depOptions()}</datalist><button class="bt pri" onclick="addDep()">Añadir</button></div>
     </div>
-    <div class="f-sec"><h3>Responsables · Cuartel</h3>
-      <div class="rchips">${RESP.map((n) => `<span class="rchip">${avatar(n)}${esc(n)}<button title="Quitar" onclick="quitarResp('${esc(n).replace(/'/g, '&#39;')}')">✕</button></span>`).join('') || '<span class="sec">Sin responsables. Aquí va «quién más responde», aparte del asignado de Asana.</span>'}</div>
-      <div class="radd"><input id="f-resp" list="f-resp-list" placeholder="Añadir responsable…" onkeydown="if (event.key === 'Enter') addResp()"><datalist id="f-resp-list">${(B.responsables || []).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist><button class="bt pri" onclick="addResp()">Añadir</button></div>
-    </div>
-    <div class="f-sec"><h3>Notas</h3><textarea class="f-notas" id="f-notas" placeholder="Sin notas…">${esc(t.notas || '')}</textarea><div style="font-size:11px;color:var(--mut);margin-top:4px">se guarda al salir del campo</div></div>
-    <div class="f-sec"><h3>Subtareas (${d.subtasks.filter((s) => s.completed).length}/${d.subtasks.length})</h3>
-      ${d.subtasks.map((s) => `<div class="st ${s.completed ? 'hecha' : ''}"><input type="checkbox" ${s.completed ? 'checked' : ''} onchange="toggleSub('${s.gid}', ${!s.completed})"><span>${esc(s.nombre)}</span></div>`).join('') || '<div class="sec">Ninguna todavía.</div>'}
+    <div class="f-sec"><h3>Notas</h3><textarea class="f-notas" id="f-notas" placeholder="Sin notas…">${esc(t.notas || '')}</textarea><div class="f-ind" id="f-notas-ind">se guarda al salir del campo</div></div>
+    <div class="f-sec"><h3>Subtareas <span class="cnt">${subsHechas}/${subs.length}</span></h3>
+      ${subs.length ? `<div class="f-prog"><div style="width:${Math.round((100 * subsHechas) / subs.length)}%"></div></div>` : ''}
+      ${subs.map((s) => `<div class="st ${s.completed ? 'hecha' : ''}"><input type="checkbox" ${s.completed ? 'checked' : ''} onchange="toggleSub('${s.gid}', ${!s.completed})"><span>${esc(s.nombre)}</span></div>`).join('') || '<div class="f-empty">Ninguna todavía. Divide la tarea y el progreso sube solo.</div>'}
       <div class="st-form"><input id="st-nombre" placeholder="Nueva subtarea…" onkeydown="if (event.key === 'Enter') addSub()"><button class="bt pri" onclick="addSub()">Añadir</button></div>
     </div>
     <div class="f-sec"><h3>Comentarios (${coms.length})</h3>
       ${coms.map((c) => `<div class="com">${avatar(c.quien)}<div class="cuerpo"><div class="meta">${esc(c.quien || 'Alguien')} · ${c.cuando ? haceCuanto(c.cuando) : ''}</div><div class="texto">${esc(c.texto)}</div></div></div>`).join('') || '<div class="sec">Ninguno todavía. Lo que escribas aquí vive en Asana.</div>'}
       <div class="cform"><textarea id="f-com" placeholder="Escribe un comentario… (Ctrl+Enter envía)"></textarea><div class="pie"><button class="bt pri" onclick="addComentario()">Comentar</button></div></div>
-    </div>`;
+    </div>
+    <div class="f-pie">${t.completed
+      ? `<button class="bt" onclick="deshechaFicha()">↩ Devolver a pendientes</button>`
+      : `<button class="bt ok" onclick="hechaFicha()">✓ Marcar hecha</button>`}</div>`;
   $('#f-notas').addEventListener('blur', guardarNotas); guardarNotas._v = t.notas || '';
   $('#f-com').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) addComentario(); });
+  $('#f-titulo').addEventListener('blur', () => renombrarTarea());
+}
+async function renombrarTarea() {
+  const el = $('#f-titulo');
+  if (!el || !FICHA_T) return;
+  const nuevo = el.textContent.trim().replace(/\s+/g, ' ').slice(0, 300);
+  if (!nuevo || nuevo === FICHA_T.nombre) { el.textContent = FICHA_T.nombre; return; }
+  try {
+    await api(`/api/tarea/${FICHA}/titulo`, { method: 'POST', body: JSON.stringify({ titulo: nuevo }) });
+    FICHA_T.nombre = nuevo; toast('Título actualizado ✓'); await cargar();
+  } catch (e) { toast('Error: ' + e.message); el.textContent = FICHA_T.nombre; }
+}
+async function hechaFicha() {
+  try { await api(`/api/tarea/${FICHA}/completar`, { method: 'POST', body: JSON.stringify({ completed: true }) }); toast('Hecha ✓'); await cargar(); if (FICHA) await pintarFicha(); } catch (e) { toast('Error: ' + e.message); }
+}
+async function deshechaFicha() {
+  try { await api(`/api/tarea/${FICHA}/completar`, { method: 'POST', body: JSON.stringify({ completed: false }) }); toast('Devuelta a pendientes'); await cargar(); if (FICHA) await pintarFicha(); } catch (e) { toast('Error: ' + e.message); }
 }
 async function duplicarFicha() {
   if (!FICHA_T) return;
@@ -761,7 +889,7 @@ async function addComentario() {
 }
 async function guardarNotas(e) {
   const v = e.target.value; if (v === (guardarNotas._v ?? '')) return; guardarNotas._v = v;
-  try { await api(`/api/tarea/${FICHA}/notas`, { method: 'POST', body: JSON.stringify({ notas: v }) }); toast('Notas guardadas'); } catch (err) { toast('Error: ' + err.message); }
+  try { await api(`/api/tarea/${FICHA}/notas`, { method: 'POST', body: JSON.stringify({ notas: v }) }); toast('Notas guardadas'); const ind = $('#f-notas-ind'); if (ind) { ind.textContent = 'guardado ✓'; ind.classList.add('guardado'); } } catch (err) { toast('Error: ' + err.message); }
 }
 async function toggleSub(gid, val) {
   try { await api(`/api/tarea/${gid}/completar`, { method: 'POST', body: JSON.stringify({ completed: val }) }); await pintarFicha(); await cargar(); } catch (e) { toast('Error: ' + e.message); }
@@ -772,6 +900,8 @@ async function addSub() {
 }
 // atajos de teclado: / buscar · j/k mover · Enter ficha · s sincronizar · n nueva · t tablero · Esc cerrar
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('#cfg')?.classList.contains('on')) { cerrarCfg(); return; }
+  if (e.key === 'Escape' && $('#atajos')?.classList.contains('on')) { cerrarAtajos(); return; }
   if (e.key === 'Escape' && $('#plant-menu')?.classList.contains('on')) { $('#plant-menu').classList.remove('on'); return; }
   if (e.key === 'Escape' && $('#modal')?.classList.contains('on')) { cerrarNueva(); return; }
   if (e.key === 'Escape' && FICHA) { cerrarFicha(); return; }
@@ -796,6 +926,56 @@ function moverSel(d) {
   const i = previo < 0 ? (d > 0 ? 0 : filas.length - 1) : Math.max(0, Math.min(filas.length - 1, previo + d));
   filas[i].classList.add('sel'); filas[i].scrollIntoView({ block: 'nearest' });
 }
+// ---- menú de usuario + modal de ajustes + atajos ----
+function pintaUsuario() {
+  if (!B || !B.usuario) return;
+  const u = B.usuario;
+  const av = $('#u-av'); av.textContent = iniciales(u.nombre).slice(0, 2); av.style.setProperty('--h', tono(u.nombre));
+  $('#u-nombre').textContent = u.nombre;
+  $('#u-rol').textContent = u.admin ? 'Admin · crea y edita' : 'Operativo · decide y comenta';
+  const tema = document.documentElement.dataset.tema || (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
+  $('#u-tema').textContent = tema === 'oscuro' ? 'a claro' : 'a oscuro';
+}
+function toggleUsuario(ev) {
+  ev.stopPropagation();
+  const m = $('#u-menu'); const iba = m.classList.contains('on');
+  cerrarMenuU();
+  if (!iba) { m.classList.add('on'); pintaUsuario(); }
+}
+function cerrarMenuU() { $('#u-menu')?.classList.remove('on'); }
+document.addEventListener('click', (e) => { if (!e.target.closest('.u-wrap')) cerrarMenuU(); });
+function abrirCfg() {
+  if (!B || !B.usuario) return;
+  const oscuro = document.documentElement.dataset.tema === 'oscuro' || (!document.documentElement.dataset.tema && matchMedia('(prefers-color-scheme: dark)').matches);
+  const pushOk = localStorage.getItem('cuartel-push') === 'ok';
+  $('#cfg').innerHTML = `
+    <div class="cfg-cab"><h2>Ajustes</h2><button class="ic" onclick="cerrarCfg()" title="Cerrar">✕</button></div>
+    <div class="cfg-sec"><h3>Apariencia</h3>
+      <div class="cfg-fila"><div class="desc">Tema oscuro<small>Se recuerda en este navegador</small></div><button class="sw ${oscuro ? 'on' : ''}" onclick="cambiarTema(); abrirCfg()" aria-label="Tema oscuro"></button></div>
+      <div class="cfg-fila"><div class="desc">Densidad compacta<small>Filas más juntas en la tabla</small></div><button class="sw ${ST.dens === 'compacta' ? 'on' : ''}" onclick="setDens()" aria-label="Densidad compacta"></button></div>
+    </div>
+    <div class="cfg-sec"><h3>Avisos push</h3>
+      <div class="cfg-fila"><div class="desc">Notificaciones en este dispositivo<small>Funciona con la app instalada o en el navegador</small></div><button class="bt ${pushOk ? '' : 'pri'}" onclick="activarAvisos()">${pushOk ? 'Configurado ✓' : 'Activar'}</button></div>
+    </div>
+    <div class="cfg-sec"><h3>Cuenta</h3>
+      <div class="cfg-fila"><div class="desc"><b>${esc(B.usuario.nombre)}</b><small>${B.usuario.admin ? 'Admin · crea tareas y formularios' : 'Perfil operativo · decide y comenta'}</small></div><a class="bt" href="/salir">Cerrar sesión</a></div>
+    </div>`;
+  $('#cfg-fondo').classList.add('on'); $('#cfg').classList.add('on');
+}
+function cerrarCfg() { $('#cfg-fondo').classList.remove('on'); $('#cfg').classList.remove('on'); }
+function setDens() {
+  ST.dens = ST.dens === 'compacta' ? 'normal' : 'compacta'; guardar();
+  if (ST.dens === 'compacta') document.body.dataset.dens = 'compacta'; else delete document.body.dataset.dens;
+  abrirCfg();
+}
+function abrirAtajos() {
+  const ATAJOS = [['/', 'Buscar'], ['j / k', 'Bajar / subir por la lista'], ['Enter', 'Abrir ficha de la fila marcada'], ['s', 'Sincronizar con Asana'], ['n', 'Nueva tarea'], ['t', 'Alternar lista / tablero'], ['Ctrl/⌘ + Enter', 'Enviar comentario'], ['Esc', 'Cerrar ficha, modal o menú']];
+  $('#atajos').innerHTML = `
+    <div class="cfg-cab"><h2>Atajos de teclado</h2><button class="ic" onclick="cerrarAtajos()" title="Cerrar">✕</button></div>
+    <div class="cfg-sec">${ATAJOS.map(([k, v]) => `<div class="cfg-fila"><div class="desc">${v}</div><span class="kcap">${k}</span></div>`).join('')}</div>`;
+  $('#cfg-fondo').classList.add('on'); $('#atajos').classList.add('on');
+}
+function cerrarAtajos() { $('#cfg-fondo').classList.remove('on'); $('#atajos').classList.remove('on'); }
 // ---- avisos push (PWA en móvil y portátil) ----
 const urlB64 = (b64) => { const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/')); return new Uint8Array([...s].map((c) => c.charCodeAt(0))); };
 async function activarAvisos() {
