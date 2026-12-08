@@ -63,19 +63,26 @@
   #fondo-ficha.on { opacity: 1; pointer-events: auto; }
   #ficha { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 96vw); background: var(--sup); border-left: 1px solid var(--borde); box-shadow: -12px 0 32px rgba(15,23,42,.16); transform: translateX(102%); transition: transform .18s; z-index: 41; overflow-y: auto; overscroll-behavior: contain; }
   #ficha.on { transform: none; }
-  /* modal de nueva tarea */
-  #modal-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 50; }
+  /* modal de nueva tarea — estilo Asana: título protagonista, campos en fila, tarjeta elevada */
+  #modal-fondo { position: fixed; inset: 0; background: rgba(15,23,42,.45); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 50; }
   #modal-fondo.on { opacity: 1; pointer-events: auto; }
-  #modal { position: fixed; top: 12vh; left: 50%; transform: translate(-50%, -8px) scale(.98); width: min(440px, 92vw); background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; box-shadow: var(--blando, 0 18px 48px rgba(15,23,42,.22)); padding: 18px; z-index: 51; opacity: 0; pointer-events: none; transition: .15s; }
+  #modal { position: fixed; top: 11vh; left: 50%; transform: translate(-50%, -10px) scale(.98); width: min(460px, 92vw); background: var(--sup); border: 1px solid var(--borde); border-radius: 16px; box-shadow: 0 24px 64px rgba(15,23,42,.28), 0 4px 14px rgba(15,23,42,.12); padding: 20px 20px 16px; z-index: 51; opacity: 0; pointer-events: none; transition: .16s cubic-bezier(.2,.8,.3,1); }
   #modal.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); }
-  #modal h3 { margin: 0 0 12px; font-size: 16px; }
-  #modal label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); margin-bottom: 10px; }
-  #modal input, #modal select { display: block; width: 100%; margin-top: 4px; font-size: 14px; }
+  #modal h3 { margin: 0 0 14px; font-size: 15px; font-weight: 700; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+  #modal h3::before { content: ""; width: 18px; height: 18px; border-radius: 6px; flex: none; background: color-mix(in srgb, var(--pri) 14%, var(--sup)); border: 1.5px solid var(--pri); }
+  #modal label { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); margin-bottom: 12px; }
+  #modal input, #modal select { display: block; width: 100%; margin-top: 5px; font-size: 14px; height: 36px; border: 1px solid var(--borde); border-radius: 9px; padding: 0 11px; background: var(--sup); color: var(--tx); transition: border-color .1s, box-shadow .1s; }
+  #modal input:hover, #modal select:hover { border-color: color-mix(in srgb, var(--mut) 40%, var(--borde)); }
+  #modal input:focus, #modal select:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 16%, transparent); }
+  #modal #n-nombre { height: 42px; font-size: 15.5px; font-weight: 550; }
+  #modal .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
   .form-nuevo { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 16px 20px; border-top: 1px solid var(--borde); margin-top: 10px; }
   .form-nuevo input { background: var(--sup2); border: 1px solid var(--borde); color: var(--tx); border-radius: 8px; padding: 8px 11px; font-size: 13px; }
   .form-nuevo input#fo-tit { flex: 2 1 220px; } .form-nuevo input#fo-proy { flex: 1 1 140px; } .form-nuevo input#fo-sec { flex: 1 1 130px; } .form-nuevo input#fo-nota { flex: 2 1 200px; }
   .fila.proy > .sec { font-size: 11px; }
-  #modal .pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  #modal .pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--blando); }
+  #modal .pie .bt { min-width: 96px; }
+  @media (max-width: 480px) { #modal .dos { grid-template-columns: 1fr; } }
   #modal .n-hint { font-size: 12px; color: var(--mut); margin: -4px 0 10px 2px; min-height: 0; }
   #modal .n-hint:not(:empty) { margin-top: -2px; }
   #plant-env { position: relative; display: inline-flex; }
@@ -348,9 +355,11 @@
   <h3>Nueva tarea</h3>
   <label>Título<input id="n-nombre" placeholder="¿Qué hay que hacer? (prueba: «mañana», «vie», «12/03»…)" oninput="preFechaNueva()" onkeydown="if (event.key === 'Enter') crearNueva()"></label>
   <div id="n-hint" class="n-hint"></div>
-  <label>Proyecto<select id="n-proy"></select></label>
+  <div class="dos">
+    <label>Proyecto<select id="n-proy"></select></label>
+    <label>Fecha<input type="date" id="n-fecha" oninput="N_MANUAL = true"></label>
+  </div>
   <label>Sección (opcional)<input id="n-secc" list="n-secc-list" placeholder="Sin sección"><datalist id="n-secc-list"></datalist></label>
-  <label>Fecha<input type="date" id="n-fecha" oninput="N_MANUAL = true"></label>
   <div class="pie"><button class="bt" onclick="cerrarNueva()">Cancelar</button><button class="bt pri" id="n-ok" onclick="crearNueva()">Crear tarea</button></div>
 </div>
 <div id="cfg-fondo" onclick="cerrarCfg(); cerrarAtajos()"></div>
@@ -950,8 +959,9 @@ async function crearNueva() {
   const due = auto ? f.iso : ($('#n-fecha').value || null);
   const btn = $('#n-ok'); btn.disabled = true;
   try {
-    await api('/api/tareas', { method: 'POST', body: JSON.stringify({ nombre, proyecto: $('#n-proy').value, seccion: $('#n-secc').value.trim() || null, due }) });
+    const r = await api('/api/tareas', { method: 'POST', body: JSON.stringify({ nombre, proyecto: $('#n-proy').value, seccion: $('#n-secc').value.trim() || null, due }) });
     cerrarNueva(); toast('Tarea creada: ' + nombre); await cargar();
+    if (r.gid && !B.tareas.some((t) => t.gid === r.gid)) setTimeout(() => cargar().catch(() => {}), 3500); // si aún no ha llegado de Asana, reintenta solo
   } catch (e) { toast('Error: ' + e.message); btn.disabled = false; return; }
   btn.disabled = false;
 }

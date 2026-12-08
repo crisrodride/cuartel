@@ -91,6 +91,8 @@ let usuario = fuente.modo === 'demo' ? 'demo' : null;
 // mutex casero: temporizador + botón + post-decisión + webhook no lanzan dos syncs a la vez
 let syncando = null;
 const syncSegura = () => { if (!syncando) syncando = sync().finally(() => { syncando = null; }); return syncando; };
+// gids creados optimistamente hace <3 min: la sync en vuelo (snapshot anterior) no debe borrarlos
+const recienCreados = new Map();
 
 // ---------- webhook de Asana: aviso instantáneo en vez de esperar al temporizador ----------
 // El plan gratis deja crear webhooks; el recurso target es el workspace entero (una sola suscripción).
@@ -184,7 +186,8 @@ async function sync() {
   if (proyectos.length) {
     db.exec('CREATE TEMP TABLE IF NOT EXISTS _vistos (gid TEXT PRIMARY KEY); DELETE FROM _vistos;');
     const insV = db.prepare('INSERT OR IGNORE INTO _vistos VALUES (?)');
-    for (const g of vistos) insV.run(g);
+    for (const g of vistos) { insV.run(g); recienCreados.delete(g); } // la sync ya lo ha visto: deja de estar en garantía
+    for (const [g, ts] of recienCreados) { if (Date.now() - ts > 180000) recienCreados.delete(g); else insV.run(g); }
     // el espejo es de UNA sola fuente: lo que Asana ya no trae (p.ej. proyecto archivado) se fuera
     borradas = db.prepare('DELETE FROM tareas WHERE gid NOT IN (SELECT gid FROM _vistos)').run().changes;
     // y las dependencias locales de las que ya no existen, también
@@ -514,9 +517,9 @@ const server = await import('node:http').then(({ createServer }) => createServer
       return send(res, 200, fs.readFileSync(path.join(HERE, 'variantes', 'a-tabla.html')), 'text/html; charset=utf-8', { 'Cache-Control': 'no-cache' });
     }
     // assets compartidos de la vista (CSS/JS); ya no hay A/B
-    if (req.method === 'GET' && /^\/variante\/(a|comun\.css|comun\.js)$/.test(p)) {
+    if (req.method === 'GET' && /^\/variante\/(a|comun\.css|comun\.js|font\/[a-z0-9-]+\.woff2)$/.test(p)) {
       const f = p === '/variante/a' ? 'a-tabla.html' : p.slice(10);
-      const tipo = f.endsWith('.css') ? 'text/css; charset=utf-8' : f.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8';
+      const tipo = f.endsWith('.css') ? 'text/css; charset=utf-8' : f.endsWith('.js') ? 'text/javascript; charset=utf-8' : f.endsWith('.woff2') ? 'font/woff2' : 'text/html; charset=utf-8';
       return send(res, 200, fs.readFileSync(path.join(HERE, 'variantes', f)), tipo, { 'Cache-Control': 'no-cache' });
     }
     if (req.method === 'GET' && p === '/api/estado') {
@@ -662,7 +665,13 @@ const server = await import('node:http').then(({ createServer }) => createServer
       let nueva;
       try { nueva = await fuente.createTask({ nombre: String(nombre).trim(), proyecto_gid: proy.gid, due: fch || null, seccion: String(seccion || '').trim() || null }); }
       catch (e) { return send(res, 502, { error: 'Asana: ' + String(e?.message || e).slice(0, 160) }); }
-      await syncSegura().catch(() => {}); // la nueva entra en el espejo con su gid real
+      // alta en el espejo al instante (optimista): la fila aparece ya; la sync/webhook de fondo la confirma con su forma definitiva
+      recienCreados.set(nueva.gid, Date.now());
+      try { db.prepare(`INSERT INTO tareas (gid,nombre,proyecto,proyecto_gid,seccion,asignado,due,completed,estado,num_subtasks,num_completed_subtasks,actualizado)
+        VALUES (?,?,?,?,?,?,?,0,'Sin empezar',0,0,?)
+        ON CONFLICT(gid) DO UPDATE SET nombre=excluded.nombre, proyecto=excluded.proyecto, proyecto_gid=excluded.proyecto_gid, seccion=excluded.seccion, due=excluded.due, completed=0, actualizado=excluded.actualizado`)
+        .run(nueva.gid, nueva.name || String(nombre).trim(), proy.name, proy.gid, String(seccion || '').trim() || null, null, fch || null, new Date().toISOString()); } catch { /* si el espejo va ocupado, la sync ya la traerá */ }
+      syncSegura().catch(() => {}); // espejo completo en diferido (el webhook de Asana lo trae en segundos); no hacemos esperar al usuario por la sync
       return send(res, 200, { ok: true, gid: nueva.gid, nombre: nueva.name });
     }
     // ---------- plantillas: recetarios propios en config.json ----------
