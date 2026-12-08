@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#f6f7f9">
 <link rel="stylesheet" href="/variante/comun.css">
 <style>
-  main { max-width: 1180px; margin: 0 auto; padding: 16px 20px 70px; }
+  main { max-width: min(1680px, 100%); margin: 0 auto; padding: 16px 24px 70px; }
   #avisos.on { border-color: var(--acento); color: var(--acento); }
   #avisos:not(.on) { animation: campanela 4s ease-in-out infinite; }
   @keyframes campanela { 0%, 90%, 100% { transform: none; } 92% { transform: rotate(14deg); } 95% { transform: rotate(-12deg); } 97% { transform: rotate(6deg); } }
@@ -19,17 +19,18 @@
   .barra input[type=search]:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 16%, transparent); }
   .barra select { height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 8px; }
   .tog { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mut); cursor: pointer; user-select: none; }
-  .tabla { background: var(--sup); border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; box-shadow: var(--sombra); }
+  /* estilo Asana: superficie blanca a todo el ancho, sin caja/borde/sombra ni líneas verticales */
+  .tabla { background: var(--sup); border: 0; border-radius: 0; overflow: visible; box-shadow: 0 1px 3px rgba(15,23,42,.04); }
   .fila, .cab { display: grid; grid-template-columns: 40px minmax(0, 1fr) 90px 170px 140px 128px 44px; align-items: center; }
   .cab { background: var(--sup); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); border-bottom: 1px solid var(--blando); }
-  .cab > div { padding: 8px 10px; border-left: 1px solid var(--blando); }
+  .cab > div { padding: 9px 10px; border-left: 0; }
   .cab > div:first-child, .cab > div:nth-child(2) { border-left: 0; }
-  .fila { min-height: 44px; border-bottom: 1px solid var(--blando); transition: background .1s; }
+  .fila { min-height: 50px; border-bottom: 1px solid var(--blando); transition: background .1s; }
   .fila:hover { background: var(--fila-hover); }
-  .fila > div { padding: 6px 10px; min-width: 0; border-left: 1px solid var(--blando); align-self: stretch; display: flex; align-items: center; }
+  .fila > div { padding: 8px 10px; min-width: 0; border-left: 0; align-self: stretch; display: flex; align-items: center; }
   .fila > div:first-child { justify-content: center; border-left: 0; }
   .fila > .tit { border-left: 0; padding-left: 0; }
-  .tit span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tit span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
   .tit a.ir { margin-left: 8px; font-size: 12px; text-decoration: none; opacity: 0; flex: none; }
   .fila:hover .tit a.ir { opacity: .8; }
   .sec { font-size: 12.5px; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block !important; line-height: 28px; }
@@ -141,14 +142,15 @@
   .vto .vbt.on { background: var(--pri); color: #fff; }
   /* ---- tablero de columnas ---- */
   .ktab { display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; padding: 6px 2px 14px; }
-  .kcol { flex: 0 0 290px; background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; box-shadow: var(--sombra); display: flex; flex-direction: column; max-height: calc(100vh - 230px); }
+  /* tablero estilo Asana: columnas planas sin caja, tarjetas blancas con sombra sutil */
+  .kcol { flex: 0 0 300px; background: transparent; border: 0; border-radius: 0; box-shadow: none; display: flex; flex-direction: column; max-height: calc(100vh - 210px); }
   .kcol.rojo .kcol-cab { color: var(--venc); }
-  .kcol-cab { padding: 11px 14px; font-weight: 700; font-size: 13px; border-bottom: 1px solid var(--borde); display: flex; justify-content: space-between; align-items: center; }
+  .kcol-cab { padding: 4px 6px 10px; font-weight: 700; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--mut); border-bottom: 0; display: flex; justify-content: space-between; align-items: center; }
   .kcol-cab .cnt { font-size: 11px; background: var(--sup2); color: var(--mut); border-radius: 99px; padding: 1px 8px; font-weight: 600; }
-  .kcol-body { padding: 9px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 64px; }
+  .kcol-body { padding: 0 2px 10px; display: flex; flex-direction: column; gap: 9px; overflow-y: auto; min-height: 64px; }
   .kcol-body.drop { outline: 2px dashed var(--pri); outline-offset: -4px; border-radius: 12px; background: color-mix(in srgb, var(--pri) 7%, transparent); }
-  .kcard { background: var(--bg); border: 1px solid var(--borde); border-radius: 10px; padding: 9px 11px; cursor: grab; transition: border-color .12s, box-shadow .12s; }
-  .kcard:hover { border-color: var(--pri); box-shadow: var(--sombra); }
+  .kcard { background: var(--sup); border: 1px solid var(--borde); border-radius: 8px; padding: 10px 12px; cursor: grab; box-shadow: 0 1px 2px rgba(15,23,42,.07); transition: border-color .12s, box-shadow .12s; }
+  .kcard:hover { border-color: var(--pri); box-shadow: 0 3px 12px rgba(15,23,42,.12); }
   .kcard.venc .k-tit .t { color: var(--venc); }
   .k-tit { display: flex; gap: 7px; align-items: flex-start; }
   .k-tit .t { font-size: 13px; font-weight: 550; line-height: 1.35; cursor: pointer; }

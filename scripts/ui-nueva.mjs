@@ -28,6 +28,20 @@ try {
 
   ok('botón + Tarea visible al admin', await page.isVisible('#btn-nueva'));
 
+  // contenedor de tareas estilo Asana: ancho, sin caja
+  {
+    const est = await page.evaluate(() => {
+      const m = document.querySelector('main');
+      const tb = document.querySelector('.tabla');
+      const cs = getComputedStyle(tb);
+      const f = document.querySelector('.fila');
+      return { ancho: m.getBoundingClientRect().width, borde: cs.borderTopWidth, radio: cs.borderTopLeftRadius, alto: getComputedStyle(f).minHeight };
+    });
+    ok('lista: main más ancho que 1180', est.ancho > 1180, 'ancho=' + est.ancho);
+    ok('lista: .tabla sin borde ni esquinas (plana estilo Asana)', est.borde === '0px' && est.radio === '0px', JSON.stringify(est));
+    ok('lista: fila más alta (50px)', parseFloat(est.alto) >= 50, 'alto=' + est.alto);
+  }
+
   // atajo 'n' abre y Esc cierra
   await page.keyboard.press('n');
   ok("tecla 'n' abre el modal", await page.waitForSelector('#modal.on', { timeout: 2000 }).then(() => true).catch(() => false));
@@ -166,6 +180,16 @@ try {
   ok('toggle Lista/Tablero visible en Mis tareas', (await page.locator('.vto .vbt').count()) === 2);
   await page.click('.vto .vbt:has-text("Tablero")');
   await page.waitForTimeout(500);
+  {
+    const est = await page.evaluate(() => {
+      const tb = document.querySelector('.tabla') || document.querySelector('.ktab');
+      const cs = getComputedStyle(tb.closest('main') || document.body);
+      const k = document.querySelector('.kcol');
+      const kc = k ? getComputedStyle(k) : null;
+      return { ancho: (document.querySelector('main') || document.body).getBoundingClientRect().width, kcolBg: kc ? kc.backgroundColor : null, kcolBorder: kc ? kc.borderTopWidth : null };
+    });
+    ok('tablero: columna sin caja (fondo transparente, sin borde)', est.kcolBg === 'rgba(0, 0, 0, 0)' && est.kcolBorder === '0px', JSON.stringify(est));
+  }
   const ncols = await page.locator('.kcol').count();
   ok('Tablero: columnas por estado', ncols >= 4, 'cols=' + ncols);
   ok('Tablero: sin filas de lista', (await page.locator('.fila').count()) === 0);
