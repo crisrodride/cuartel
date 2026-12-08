@@ -329,6 +329,7 @@
         <button class="u-item" onclick="cerrarMenuU(); abrirCfg()">⚙︎ Ajustes <span class="k">tema, vista, avisos</span></button>
         <button class="u-item" onclick="cerrarMenuU(); cambiarTema()">◐ Cambiar tema <span class="k" id="u-tema">—</span></button>
         <button class="u-item" onclick="cerrarMenuU(); abrirAtajos()">⌨️ Atajos de teclado <span class="k">/ j k n t</span></button>
+        <a class="u-item" href="/precios" title="Planes y precios de Cuartel">💳 Precios</a>
         <a class="u-item peligro" href="/salir" title="Cierra la sesión en este navegador">⎋ Cerrar sesión</a>
       </div></span>
     <span id="plant-env"><button class="bt" id="btn-plant" onclick="togglePlantillas(event)" title="Crear desde plantilla" style="display:none">📋&#8201;Plantilla ▾</button><div class="plant-menu" id="plant-menu"></div></span>
@@ -704,9 +705,19 @@ function pintarTabla() {
   } else {
     let lista = ST.vista === 'mis' || ST.soloMias ? B.tareas.filter((t) => t.mia ?? t.asignado === B.usuario) : B.tareas;
     lista = filtra(lista);
-    html = CAB + (lista.length ? grupos(lista).map(([k, ts]) => k === '' ? ts.map(fila).join('') : bloqueGrupo(k, k.replace(/^\d\|/, ''), ts, k.startsWith('0|') ? 'venc' : '')).join('') : '<div class="vacio-txt" style="padding:20px">Nada por aquí.</div>');
+    html = CAB + (lista.length ? grupos(lista).map(([k, ts]) => k === '' ? ts.map(fila).join('') : bloqueGrupo(k, k.replace(/^\d\|/, ''), ts, k.startsWith('0|') ? 'venc' : '')).join('') : (B.tareas.length === 0 && !ST.q.trim() && !ST.soloMias ? onboardingHtml() : '<div class="vacio-txt" style="padding:20px">Nada por aquí.</div>'));
   }
   $('#tabla').innerHTML = html;
+}
+// onboarding: primer uso, sin ninguna tarea abierta
+function onboardingHtml() {
+  return `<div style="padding:38px 20px 44px;text-align:center">
+    <div style="font-size:30px">🎯</div>
+    <b style="font-size:16px">Empieza por aquí</b>
+    <p style="color:var(--mut);max-width:460px;margin:8px auto 16px">Todavía no tienes tareas. Crea la primera y organízala por proyecto, fecha y estado — todo se sincroniza con Asana.</p>
+    <button class="bt pri" onclick="abrirNueva()">+ Añadir mi primera tarea</button>
+    <div style="color:var(--mut);font-size:12.5px;margin-top:12px">Pulsa <b>n</b> para nueva tarea · <b>/</b> para buscar · <b>?</b> para ver los atajos</div>
+  </div>`;
 }
 function pintarForms() {
   const fs = B.formularios || [];

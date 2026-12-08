@@ -353,6 +353,76 @@ function board(usuario) {
   };
 }
 
+// login y precios: páginas públicas propias (un usuario nuevo entra por aquí)
+const paginaLogin = (err, usuario = '') => `<!doctype html><html lang="es"><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Cuartel — acceso</title>
+<style>
+body{margin:0;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#f6f7f9;color:#1e1f21;display:grid;place-items:center;min-height:100vh}
+.card{width:min(92vw,360px);background:#fff;border:1px solid #e6e9ed;border-radius:14px;padding:28px 26px;box-shadow:0 1px 2px rgba(15,23,42,.05),0 8px 28px rgba(15,23,42,.08)}
+.logo{display:flex;align-items:center;gap:10px;margin:0 0 2px;font-size:22px;font-weight:700;letter-spacing:-.01em}
+.sub{margin:0 0 18px;color:#666a72;font-size:13.5px}
+label{display:block;font-size:12px;font-weight:600;color:#666a72;margin:12px 0 4px}
+input{width:100%;height:42px;padding:0 12px;border:1px solid #d8dce1;border-radius:9px;background:#fff;font:inherit;box-sizing:border-box}
+input:focus{outline:none;border-color:#3f6ae0;box-shadow:0 0 0 3px rgba(63,106,224,.15)}
+button{margin-top:18px;width:100%;height:42px;border:0;border-radius:9px;background:#f0685c;color:#fff;font-weight:650;font-size:14.5px;cursor:pointer}
+button:hover{background:#d9564b}
+.err{background:#fdecec;color:#c92f2f;border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:2px}
+.pie{margin-top:18px;text-align:center;font-size:12.5px;color:#666a72}
+a{color:#3f6ae0;text-decoration:none}a:hover{text-decoration:underline}
+@media (prefers-color-scheme:dark){body{background:#16171a;color:#eceef1}.card{background:#1f2125;border-color:#32353b}input{background:#16171a;border-color:#3a3e45;color:#eceef1}.err{background:#3a1f1f;color:#ff7b72}}
+</style></head><body>
+<form method=post action=/login class=card>
+<div class=logo>⚓ Cuartel</div>
+<p class=sub>Tu matriz de tareas: Asana en filas y columnas, sincronizada en segundos.</p>
+${err ? '<p class=err>Usuario o clave incorrectos. Pruébalo de nuevo.</p>' : ''}
+<label for=lg-u>Usuario</label>
+<input id=lg-u name=usuario value="${escHtml(usuario)}" placeholder="carda" autofocus autocapitalize=none autocomplete=username required>
+<label for=lg-c>Clave</label>
+<input id=lg-c name=clave type=password placeholder="••••••" autocomplete=current-password required>
+<button>Entrar</button>
+<div class=pie>¿Nuevo? <a href=/precios>Ver precios</a> · ¿Sin acceso? <a href=mailto:cristian@solvex.works>Pídeselo a Cristian</a></div>
+</form></body></html>`;
+
+const paginaPrecios = () => { const y = new Date().getFullYear(); return `<!doctype html><html lang="es"><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Cuartel — precios</title>
+<style>
+body{margin:0;font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#f6f7f9;color:#1e1f21}
+.wrap{max-width:1000px;margin:0 auto;padding:40px 20px 60px}
+.logo{display:flex;align-items:center;gap:8px;font-size:19px;font-weight:700;text-decoration:none;color:inherit}
+h1{font-size:30px;letter-spacing:-.02em;margin:26px 0 6px}
+.lead{color:#666a72;margin:0 0 30px;max-width:560px}
+.planes{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.plan{background:#fff;border:1px solid #e6e9ed;border-radius:14px;padding:22px;display:flex;flex-direction:column;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+.plan.destacado{border-color:#f0685c;box-shadow:0 8px 28px rgba(240,104,92,.14)}
+.plan h3{margin:0 0 4px;font-size:15px}
+.precio{font-size:28px;font-weight:750;letter-spacing:-.02em;margin:6px 0 2px}
+.precio small{font-size:12.5px;font-weight:500;color:#666a72}
+.plan ul{list-style:none;padding:0;margin:12px 0 18px;color:#43464c;font-size:13.5px;flex:1}
+.plan li{padding:4px 0}
+.cta{display:inline-block;text-align:center;height:40px;line-height:40px;border-radius:9px;background:#f0685c;color:#fff;font-weight:650;text-decoration:none}
+.cta.sec{background:#fff;border:1px solid #d8dce1;color:#1e1f21}
+.etq{align-self:flex-start;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#f0685c}
+.nota{margin-top:26px;color:#666a72;font-size:12.5px}
+a.volver{color:#3f6ae0;text-decoration:none}
+@media (prefers-color-scheme:dark){body{background:#16171a;color:#eceef1}.plan{background:#1f2125;border-color:#32353b}.cta.sec{background:#272a2f;border-color:#3a3e45;color:#eceef1}.lead,.nota,.precio small{color:#9a9fa8}.plan ul{color:#c6c9ce}}
+</style></head><body><div class=wrap>
+<a class=logo href="/">⚓ Cuartel</a>
+<h1>Precios</h1>
+<p class=lead>La matriz que convierte tu caos de Asana en filas y columnas claras. Sin instalación: entras con usuario y clave.</p>
+<div class=planes>
+<div class=plan><h3>Solo</h3><div class=precio>0&nbsp;€</div><span style="color:#666a72;font-size:12.5px">para probar</span>
+<ul><li>✔ 1 usuario</li><li>✔ Lista, tablero y calendario</li><li>✔ Sincronización con Asana</li></ul>
+<a class="cta sec" href=/login>Entrar</a></div>
+<div class="plan destacado"><span class=etq>recomendado</span><h3>Pro</h3><div class=precio>9&nbsp;<small>€/mes</small></div><span style="color:#666a72;font-size:12.5px">por usuario</span>
+<ul><li>✔ Todo lo de Solo</li><li>✔ Avisos de vencidos y fecha rápida</li><li>✔ Formularios para recibir trabajo</li><li>✔ Atajos y tablero Kanban</li></ul>
+<a class=cta href=/login>Empezar</a></div>
+<div class=plan><h3>Equipo</h3><div class=precio>19&nbsp;<small>€/mes</small></div><span style="color:#666a72;font-size:12.5px">hasta 5 usuarios</span>
+<ul><li>✔ Todo lo de Pro</li><li>✔ Vistas compartidas y responsables</li><li>✔ Soporte prioritario</li></ul>
+<a class="cta sec" href=/login>Hablar</a></div>
+</div>
+<p class=nota>Precios de lanzamiento provisionales (${y}). Sin permanencia: baja cuando quieras. · <a class=volver href="/">Volver a Cuartel</a></p>
+</div></body></html>`; };
+
 // ---------- servidor ----------
 const server = await import('node:http').then(({ createServer }) => createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
@@ -360,14 +430,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
   try {
     // login / salida
     if (p === '/login' && req.method === 'GET') {
-      return send(res, 200, `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>Cuartel — acceso</title><body style="font:16px system-ui;display:grid;place-items:center;min-height:90vh;background:#0f1115;color:#eee">
-<form method=post action=/login style="display:grid;gap:12px;width:min(84vw,340px)">
-<h2 style="margin:0">⚓ Cuartel</h2>
-<input name=usuario placeholder="usuario" autofocus autocapitalize=none autocomplete=username style="min-height:44px;padding:8px;border-radius:8px;border:1px solid #333;background:#181b22;color:#eee">
-<input name=clave type=password placeholder="clave" style="min-height:44px;padding:8px;border-radius:8px;border:1px solid #333;background:#181b22;color:#eee">
-<button style="min-height:44px;border-radius:8px;border:0;background:#4f7cff;color:#fff;font-weight:600">Entrar</button>
-</form></body>`, 'text/html; charset=utf-8');
+      return send(res, 200, paginaLogin(u.searchParams.get('error') === '1'), 'text/html; charset=utf-8');
     }
     if (p === '/login' && req.method === 'POST') {
       const c = await cuerpo(req);
@@ -376,9 +439,12 @@ const server = await import('node:http').then(({ createServer }) => createServer
         const exp = Date.now() + 30 * 864e5;
         return send(res, 302, '', 'text/plain', { 'Set-Cookie': `matriz=${firm(u.id, exp)}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax`, Location: '/' });
       }
-      return send(res, 401, 'clave incorrecta — <a href=/login style="color:#8ab">probar de nuevo</a>', 'text/html; charset=utf-8');
+      return send(res, 401, paginaLogin(true, c.usuario), 'text/html; charset=utf-8');
     }
     if (p === '/salir') return send(res, 302, '', 'text/plain', { 'Set-Cookie': 'matriz=; Path=/; Max-Age=0', Location: '/login' });
+
+    // precios: página pública, visible sin sesión
+    if (p === '/precios' && req.method === 'GET') return send(res, 200, paginaPrecios(), 'text/html; charset=utf-8');
 
     // assets de la PWA SIN auth: el navegador los pide sin cookie y un 302 a /login rompía instalación y avisos
     if (req.method === 'GET' && /^\/(manifest\.webmanifest|sw\.js|icon-\d+\.png)$/.test(p)) {

@@ -391,6 +391,37 @@ try {
   await page.click('#n-ok');
   const f6 = await page.waitForFunction(() => B.tareas.some((t) => t.nombre === 'Comprar hoy' && t.due === '2030-01-01'), [], { timeout: 9000 }).then(() => true).catch(() => false);
   ok('fecha natural: fecha manual respeta el título intacto', f6);
+  // onboarding de nuevos: sin tareas, la lista explica cómo empezar
+  {
+    const ob = await page.evaluate(() => {
+      const BT = B.tareas; B.tareas = []; ST.vista = 'todas'; ST.soloMias = false; ST.q = '';
+      pintarTabla();
+      const txt = document.querySelector('#tabla').textContent;
+      B.tareas = BT; pintarTabla();
+      return txt.includes('Empieza por aquí') && txt.includes('Añadir mi primera tarea');
+    });
+    ok('onboarding: sin tareas muestra guía con CTA', ob);
+  }
+  // menú de usuario con enlace a precios
+  await page.click('#u-av');
+  await page.waitForTimeout(250);
+  ok('menú de usuario: enlace a Precios', await page.isVisible('#u-menu a[href="/precios"]'));
+  await page.evaluate(() => cerrarMenuU());
+  // páginas públicas (nueva pestaña para no perder la sesión de la app)
+  {
+    const pg2 = await browser.newPage();
+    await pg2.goto(BASE + '/precios', { waitUntil: 'domcontentloaded' });
+    const prec = await pg2.textContent('body');
+    ok('precios: pública sin login con 3 planes', prec.includes('Solo') && prec.includes('Pro') && prec.includes('Equipo') && prec.includes('9') && prec.includes('19'));
+    await pg2.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
+    ok('login: tarjeta con marca y eslogan', ((await pg2.textContent('body')) || '').includes('matriz de tareas'));
+    await pg2.fill('input[name=usuario]', 'carda');
+    await pg2.fill('input[name=clave]', 'no-es-la-clave');
+    await pg2.click('button');
+    await pg2.waitForTimeout(400);
+    ok('login: clave incorrecta re-muestra el formulario con error y usuario', (((await pg2.textContent('.err')) || '').includes('incorrectos')) && (await pg2.inputValue('input[name=usuario]')) === 'carda');
+    await pg2.close();
+  }
   ok('sin errores JS en la página', errs.length === 0, errs.join(' | '));
   console.log(fallos ? `UI-NUEVA CON ${fallos} FALLOS` : 'UI-NUEVA OK');
 } finally {

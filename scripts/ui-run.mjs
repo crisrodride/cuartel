@@ -19,6 +19,8 @@ fs.mkdirSync(TMP, { recursive: true })
 const usuarios = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/usuarios.json'), 'utf8'))
 usuarios[0].clave = process.env.UI_CLAVE || 'prueba123'
 fs.writeFileSync(path.join(TMP, 'usuarios.json'), JSON.stringify(usuarios, null, 2))
+// auth.txt presente = NOAUTH off: así el test de clave incorrecta significa algo
+fs.writeFileSync(path.join(TMP, 'auth.txt'), `carda:${process.env.UI_CLAVE || 'prueba123'}`)
 // config (plantillas, workspace, flags) si existe la buena
 const cfg = path.join(ROOT, 'data/config.json')
 if (fs.existsSync(cfg)) fs.copyFileSync(cfg, path.join(TMP, 'config.json'))
