@@ -317,6 +317,27 @@ try {
   ok('Resumen: 4 cuerpos .res-cuerpo', (await page.locator('.res-card .res-cuerpo').count()) === 4);
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
+  // ---- fecha rápida en la fila: chip pinchable → popover → persiste ----
+  await page.evaluate(() => { ST.q = ''; ST.filtro = 'todas'; if (ST.modo !== 'lista') setModo('lista'); });
+  await page.waitForTimeout(500);
+  await page.waitForSelector('.fila[data-gid]', { timeout: 8000 });
+  const g4 = await page.evaluate(() => document.querySelector('.fila[data-gid]:not(.proy)')?.dataset.gid);
+  await page.locator(`.fila[data-gid="${g4}"] .fch-q`).first().click();
+  ok('Fecha rápida: popover al pulsar el chip', await page.isVisible('#fmenu.on'));
+  await page.locator('#fmenu button:has-text("Mañana")').click();
+  const maniana = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
+  const f4 = await page.waitForFunction(([gg, mm]) => B.tareas.find((t) => t.gid === gg)?.due === mm, [g4, maniana], { timeout: 9000 }).then(() => true).catch(() => false);
+  ok('Fecha rápida: «Mañana» persiste en el board', f4);
+  await page.locator(`.fila[data-gid="${g4}"] .fch-q`).first().click();
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  ok('Fecha rápida: Esc cierra el popover', !(await page.evaluate(() => document.querySelector('#fmenu').classList.contains('on'))));
+  await page.locator(`.fila[data-gid="${g4}"] .fch-q`).first().click();
+  await page.waitForTimeout(200);
+  await page.click('.cab', { position: { x: 5, y: 5 } });
+  await page.waitForTimeout(200);
+  ok('Fecha rápida: clic fuera cierra el popover', !(await page.evaluate(() => document.querySelector('#fmenu').classList.contains('on'))));
   ok('sin errores JS en la página', errs.length === 0, errs.join(' | '));
   console.log(fallos ? `UI-NUEVA CON ${fallos} FALLOS` : 'UI-NUEVA OK');
 } finally {

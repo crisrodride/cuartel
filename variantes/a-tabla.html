@@ -82,6 +82,15 @@
   .plant-menu .p-item:hover { background: var(--pri-soft, rgba(240,104,92,.09)); }
   .plant-menu .p-item small { display: block; color: var(--mut); font-size: 11px; margin-top: 2px; }
   .plant-menu .p-vac { padding: 8px 10px; font-size: 12px; color: var(--mut); }
+  /* fecha rápida en la fila: chip pinchable + mini popover de calendario */
+  .fch-q { cursor: pointer; border-radius: 99px; padding: 2px 3px; margin: -2px -3px; }
+  .fch-q:hover { background: var(--sup2); outline: 1px dashed var(--borde); }
+  .fmenu { position: fixed; z-index: 95; display: none; width: 250px; background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 14px 40px rgba(15,23,42,.22); padding: 10px; }
+  .fmenu.on { display: block; }
+  .fmenu input[type=date] { width: 100%; height: 32px; border: 1px solid var(--borde); background: var(--sup2); border-radius: 8px; padding: 0 8px; color: var(--tx); font: inherit; font-size: 13px; }
+  .fmenu .fq-ops { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+  .fmenu button { border: 1px solid var(--borde); background: var(--sup); color: var(--mut); font: inherit; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; cursor: pointer; }
+  .fmenu button:hover { border-color: var(--pri); color: var(--pri); }
   /* paneles: tarjetas todas a la misma altura; si el listado crece, se desplaza dentro (nada se corta ni movía el resto) */
   .res { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; padding: 4px 0 20px; align-items: stretch; }
   .res-card { background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; padding: 15px 17px; display: flex; flex-direction: column; box-shadow: var(--sombra); }
@@ -504,12 +513,12 @@ function fila(t) {
   return `<div class="fila" data-gid="${t.gid}">
     <div><button class="chk" title="Marcar como hecha" onclick="hecha('${t.gid}', this)"></button></div>
     <div class="tit">${foco}<span class="t linkt" title="Abrir ficha" onclick="abrirFicha('${t.gid}')">${cand}${esc(t.nombre)}</span>${subs}<a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a></div>
-    <div class="d-fecha">${fechaChip(t)}</div>
+    <div class="d-fecha">${chipFechaQ(t)}</div>
     <div class="d-proy">${chipProy(t.proyecto)}</div>
     <div class="d-sec sec" title="${esc(t.seccion)}">${esc(t.seccion || '—')}</div>
     <div class="d-estado">${estSel(t)}</div>
     <div class="d-av">${avatar(t.asignado)}${minis(t)}</div>
-    <div class="meta-m">${fechaChip(t)} ${chipProy(t.proyecto)} ${estSel(t)} ${minis(t)}</div>
+    <div class="meta-m">${chipFechaQ(t)} ${chipProy(t.proyecto)} ${estSel(t)} ${minis(t)}</div>
   </div>`;
 }
 const CAB = `<div class="cab"><div></div><div>Nombre de la tarea</div><div>Fecha</div><div>Proyecto</div><div>Sección</div><div>Estado</div><div></div></div>`;
@@ -840,6 +849,35 @@ async function cambiaFecha(v) {
   try { await api(`/api/tarea/${FICHA}/fecha`, { method: 'POST', body: JSON.stringify({ due: v }) }); toast(v ? 'Fecha: ' + v : 'Fecha quitada'); await cargar(); if (FICHA) await pintarFicha(); }
   catch (e) { toast('Error: ' + e.message); }
 }
+// ---- fecha rápida en la fila (chip pinchable → mini calendario, sin abrir la ficha) ----
+const chipFechaQ = (t) => `<span class="fch-q" title="Cambiar fecha" onclick="menuFecha(event,'${t.gid}')">${fechaChip(t)}</span>`;
+function cerrarFechaQ() { const m = $('#fmenu'); if (m) m.classList.remove('on'); }
+function menuFecha(ev, gid) {
+  ev.stopPropagation();
+  const t = B.tareas.find((x) => x.gid === gid);
+  if (!t) return;
+  let m = $('#fmenu');
+  if (!m) { m = document.createElement('div'); m.id = 'fmenu'; m.className = 'fmenu'; document.body.append(m); }
+  m.innerHTML = `<input type="date" id="fq-d" value="${t.due || ''}" title="Elegir día concreto">
+    <div class="fq-ops">
+      <button onclick="fqSet('${gid}','${diaISO(0)}')">Hoy</button>
+      <button onclick="fqSet('${gid}','${diaISO(1)}')">Mañana</button>
+      <button onclick="fqSet('${gid}','${diaISO(7)}')">+1 sem</button>
+      <button onclick="fqSet('${gid}','')">Sin fecha</button>
+    </div>`;
+  const r = ev.currentTarget.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(innerWidth - 262, r.left - 6)) + 'px';
+  m.style.top = Math.min(innerHeight - 130, r.bottom + 6) + 'px';
+  m.classList.add('on');
+  m.querySelector('#fq-d').onchange = () => fqSet(gid, m.querySelector('#fq-d').value);
+  $('#fq-d').focus({ preventScroll: true });
+}
+async function fqSet(gid, v) {
+  cerrarFechaQ();
+  try { await api(`/api/tarea/${gid}/fecha`, { method: 'POST', body: JSON.stringify({ due: v }) }); toast(v ? 'Fecha: ' + v : 'Fecha quitada'); await cargar(); if (FICHA) await pintarFicha(); }
+  catch (e) { toast('Error: ' + e.message); }
+}
+document.addEventListener('click', (e) => { const m = $('#fmenu'); if (m && m.classList.contains('on') && !m.contains(e.target) && !e.target.closest('.fch-q')) cerrarFechaQ(); });
 async function guardaResp(arr) {
   try { await api(`/api/tarea/${FICHA}/responsables`, { method: 'POST', body: JSON.stringify({ responsables: arr }) }); await pintarFicha(); await cargar(); } catch (e) { toast('Error: ' + e.message); }
 }
@@ -900,6 +938,7 @@ async function addSub() {
 }
 // atajos de teclado: / buscar · j/k mover · Enter ficha · s sincronizar · n nueva · t tablero · Esc cerrar
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('#fmenu')?.classList.contains('on')) { cerrarFechaQ(); return; }
   if (e.key === 'Escape' && $('#cfg')?.classList.contains('on')) { cerrarCfg(); return; }
   if (e.key === 'Escape' && $('#atajos')?.classList.contains('on')) { cerrarAtajos(); return; }
   if (e.key === 'Escape' && $('#plant-menu')?.classList.contains('on')) { $('#plant-menu').classList.remove('on'); return; }
