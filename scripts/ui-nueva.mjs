@@ -311,10 +311,18 @@ try {
   await page.screenshot({ path: '/tmp/ui-atajos.png' });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
-  // ---- resumen con cuerpo scrollable ----
+  // ---- resumen SIN recuadro: planas y sin scroll interno ----
   await page.click('#pest button:has-text("Resumen")');
   await page.waitForTimeout(500);
   ok('Resumen: 4 cuerpos .res-cuerpo', (await page.locator('.res-card .res-cuerpo').count()) === 4);
+  const plano = await page.evaluate(() => {
+    const c = document.querySelector('.res-card'), b = document.querySelector('.res-cuerpo');
+    if (!c || !b) return { mal: true };
+    const cs = getComputedStyle(c), bs = getComputedStyle(b);
+    return { borde: cs.borderTopWidth, fondo: cs.backgroundColor, sombra: cs.boxShadow, alto: bs.maxHeight, overflow: bs.overflow };
+  });
+  ok('resumen: .res-card sin borde ni fondo ni sombra (sin recuadro)', (plano.borde === '0px' || plano.borde === 0) && /rgba\(0, 0, 0, 0\)|transparent/.test(plano.fondo) && (plano.sombra === 'none' || !plano.sombra));
+  ok('resumen: .res-cuerpo sin scroll interno (todo visible)', plano.alto === 'none' && /visible/.test(plano.overflow));
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
   // ---- fecha rápida en la fila: chip pinchable → popover → persiste ----
