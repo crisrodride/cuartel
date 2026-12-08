@@ -338,6 +338,27 @@ try {
   await page.click('.cab', { position: { x: 5, y: 5 } });
   await page.waitForTimeout(200);
   ok('Fecha rápida: clic fuera cierra el popover', !(await page.evaluate(() => document.querySelector('#fmenu').classList.contains('on'))));
+  // ---- fecha natural en el alta rápida ----
+  await page.click('#btn-nueva');
+  await page.waitForSelector('#modal.on');
+  await page.fill('#n-nombre', 'Pagar la luz mañana');
+  await page.waitForTimeout(300);
+  const maniana2 = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
+  ok('fecha natural: «mañana» rellena el campo fecha', (await page.inputValue('#n-fecha')) === maniana2, await page.inputValue('#n-fecha'));
+  ok('fecha natural: hint visible con la fecha detectada', await page.isVisible('#n-hint') && (await page.textContent('#n-hint')).includes('mañana'));
+  await page.click('#n-ok');
+  const f5 = await page.waitForFunction(([mm]) => B.tareas.some((t) => t.nombre === 'Pagar la luz' && t.due === mm), [maniana2], { timeout: 9000 }).then(() => true).catch(() => false);
+  ok('fecha natural: título sin la frase y fecha persistida', f5);
+  // si el usuario toca la fecha a mano, el título se queda tal cual
+  await page.click('#btn-nueva');
+  await page.waitForSelector('#modal.on');
+  await page.fill('#n-nombre', 'Comprar hoy');
+  await page.waitForTimeout(250);
+  await page.fill('#n-fecha', '2030-01-01');
+  await page.waitForTimeout(200);
+  await page.click('#n-ok');
+  const f6 = await page.waitForFunction(() => B.tareas.some((t) => t.nombre === 'Comprar hoy' && t.due === '2030-01-01'), [], { timeout: 9000 }).then(() => true).catch(() => false);
+  ok('fecha natural: fecha manual respeta el título intacto', f6);
   ok('sin errores JS en la página', errs.length === 0, errs.join(' | '));
   console.log(fallos ? `UI-NUEVA CON ${fallos} FALLOS` : 'UI-NUEVA OK');
 } finally {

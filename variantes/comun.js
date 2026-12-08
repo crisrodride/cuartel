@@ -22,6 +22,56 @@ function grupoFecha(t) {
   if (t.due <= masDias(h, 7)) return '2|Próximos 7 días';
   return '3|Más adelante';
 }
+// ---- fecha en lenguaje natural para el alta rápida (estilo Asana) ----
+// Reconoce: hoy, mañana, pasado, «el viernes», «semana que viene», 12/03, 5 de enero.
+// Devuelve { iso, start, end, label } sobre el texto normalizado, o null.
+const _MESES = { ene: 0, enero: 0, feb: 1, febrero: 1, mar: 2, marzo: 2, abr: 3, abril: 3, may: 4, mayo: 4, jun: 5, junio: 5, jul: 6, julio: 6, ago: 7, agosto: 7, sep: 8, sept: 8, septiembre: 8, oct: 9, octubre: 9, nov: 10, noviembre: 10, dic: 11, diciembre: 11 };
+const _DIAS = { dom: 0, domingo: 0, lun: 1, lunes: 1, mar: 2, martes: 2, mien: 3, mie: 3, miercoles: 3, jue: 4, jueves: 4, vie: 5, viernes: 5, sab: 6, sabado: 6 };
+const _sinAc = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function parseFechaNatural(texto) {
+  const t = _sinAc(String(texto || ''));
+  const hoy = hoyISO();
+  const diaHoy = new Date(hoy + 'T12:00').getDay();
+  const pone = (iso, start, end) => ({ iso, start, end, label: String(texto).slice(start, end) });
+  let m;
+  // semana que viene → +7
+  if ((m = /\b(?:la\s+)?(?:semana que viene|proxima semana)\b/.exec(t))) return pone(masDias(hoy, 7), m.index, m.index + m[0].length);
+  // pasado (mañana) → +2; mañana → +1; hoy → 0
+  if ((m = /\bpasado(?:\s+manana)?\b/.exec(t))) return pone(masDias(hoy, 2), m.index, m.index + m[0].length);
+  if ((m = /\bmanana\b/.exec(t))) return pone(masDias(hoy, 1), m.index, m.index + m[0].length);
+  if ((m = /\bhoy\b/.exec(t))) return pone(hoy, m.index, m.index + m[0].length);
+  // 12/03, 12/03/27, 12/03/2027 (si el año queda atrás, para el año que viene)
+  if ((m = /\b(0?[1-9]|[12]\d|3[01])\/(0?[1-9]|1[0-2])(?:\/(\d{2}|\d{4}))?\b/.exec(t))) {
+    const dd = String(+m[1]).padStart(2, '0'), mm = String(+m[2]).padStart(2, '0');
+    let yy = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : new Date(hoy + 'T12:00').getFullYear();
+    let iso = `${yy}-${mm}-${dd}`;
+    if (!m[3] && iso < hoy) { yy++; iso = `${yy}-${mm}-${dd}`; }
+    return pone(iso, m.index, m.index + m[0].length);
+  }
+  // 5 de enero, 5 enero (año: el actual; si ya pasó, el que viene)
+  if ((m = /\b(0?[1-9]|[12]\d|3[01])\s+(?:de\s+)?([a-z]+)\b/.exec(t)) && _MESES[m[2]] != null) {
+    const mm = String(_MESES[m[2]] + 1).padStart(2, '0'), dd = String(+m[1]).padStart(2, '0');
+    let yy = new Date(hoy + 'T12:00').getFullYear();
+    let iso = `${yy}-${mm}-${dd}`;
+    if (iso < hoy) { yy++; iso = `${yy}-${mm}-${dd}`; }
+    return pone(iso, m.index, m.index + m[0].length);
+  }
+  // día de la semana: el próximo (hoy mismo si cae hoy)
+  if ((m = /\b(?:el\s+)?(domingo|dom|lunes|lun|martes|miercoles|mien|mie|jueves|jue|viernes|vie|sabado|sab)\b/.exec(t)) && _DIAS[m[1]] != null) {
+    const delta = (_DIAS[m[1]] - diaHoy + 7) % 7;
+    return pone(masDias(hoy, delta), m.index, m.index + m[0].length);
+  }
+  return null;
+}
+// quita la frase de fecha del título y limpia restos («Llamar el viernes» → «Llamar»)
+function sinFraseFecha(texto, f) {
+  if (!f) return String(texto).trim();
+  let t = String(texto).slice(0, f.start) + ' ' + String(texto).slice(f.end);
+  t = t.replace(/\s+/g, ' ').replace(/[\s,;]+$/, '').replace(/^[\s,;]+/, '');
+  t = t.replace(/\s+(de|el|la|para|que|manana)\s*$/i, '').replace(/^\s*(de|el|la|para|que)\s+/i, '');
+  return t.trim();
+}
+
 // color estable por proyecto (8 tonos que se leen en claro y oscuro)
 const TONOS = [210, 340, 150, 30, 270, 190, 0, 95];
 function tono(nombre) { let h = 0; for (const c of String(nombre)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return TONOS[h % TONOS.length]; }
