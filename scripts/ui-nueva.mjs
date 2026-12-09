@@ -27,6 +27,8 @@ try {
   await page.waitForTimeout(600);
 
   ok('botón + Tarea visible al admin', await page.isVisible('#btn-nueva'));
+  ok('panel por defecto: la Matriz integrada', await page.evaluate(() => ST.vista === 'matriz'));
+  ok('Matriz lista: tira de flujo (4 estados + decidir) bajo los cuadrantes', (await page.locator('.tira .kcol').count()) === 5);
 
   // contenedor de tareas estilo Asana: ancho, sin caja
   {
@@ -244,6 +246,31 @@ try {
   await page.waitForTimeout(2500);
   const movida = await page.locator(`.kcol[data-col="${colsQ[tgt]}"] .kcard .t`, { hasText: tit }).count();
   ok('Matriz tablero: arrastrar mueve la tarea de cuadrante (Asana)', movida > 0, `«${tit.slice(0, 40)}» → ${colsQ[tgt]}`);
+  // ---- Matriz integrada: el flujo (estados) y el Decide viven también dentro del panel ----
+  ok('Matriz tablero: tira de flujo presente bajo los cuadrantes', (await page.locator('.tira .kcol').count()) === 5);
+  {
+    const d = await page.locator('.tira .kcol[data-col="decidir"] .kcard').count();
+    const nbloq = await page.evaluate(() => B.bloqueados.length);
+    const botones = await page.locator('.tira .kcol[data-col="decidir"] .k-dec .bt').count();
+    ok('Matriz: columna Decidir con las tarjetas y botones de decisión', d === nbloq && botones === d * 3, `tarjetas=${d} bloqueados=${nbloq} botones=${botones}`);
+  }
+  {
+    const tit2 = await page.locator('.tira .kcol[data-col="Sin empezar"] .kcard .t').first().textContent().catch(() => null);
+    if (tit2) {
+      const name = tit2.trim();
+      await page.evaluate(() => {
+        const dt = new DataTransfer();
+        const card = document.querySelector('.tira .kcol[data-col="Sin empezar"] .kcard');
+        card.dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true }));
+        const body = document.querySelector('.tira .kcol[data-col="En proceso"] .kcol-body');
+        body.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true }));
+        body.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true }));
+      });
+      await page.waitForTimeout(2500);
+      const enProceso = await page.evaluate((n) => (B.tareas.find((x) => x.nombre === n) || {}).estado === 'En proceso', name);
+      ok('Matriz: arrastrar en la tira a 🔥 En proceso cambia el estado (Asana)', enProceso, `«${name.slice(0, 40)}»`);
+    } else ok('Matriz: arrastrar en la tira a 🔥 En proceso cambia el estado (Asana)', false, 'no hay pendientes en la tira');
+  }
   // ---- pestaña Formularios (admin) + formulario público ----
   await page.click('#pest button:has-text("Formularios")');
   await page.waitForTimeout(400);

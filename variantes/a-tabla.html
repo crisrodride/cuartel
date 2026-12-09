@@ -165,6 +165,11 @@
   .k-meta { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; margin-top: 7px; font-size: 12px; color: var(--mut); }
   .k-dec { display: flex; gap: 6px; margin-top: 9px; }
   .k-dec .bt { flex: 1; padding: 5px 6px; font-size: 12px; }
+  /* ---- tira de flujo dentro de Matriz (en proceso / pendientes / decidir sin salir del panel) ---- */
+  .tira-lbl { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); padding: 14px 2px 0; border-top: 1px solid var(--blando); margin-top: 18px; }
+  .tira .kcol { flex: 1 1 210px; max-width: 360px; }
+  .tira-body { max-height: 300px; }
+  .est-mini { height: 22px; font-size: 11px; padding: 0 4px; }
   .cand { font-size: 11px; margin-right: 3px; opacity: .75; }
   .dep { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; }
   /* ficha: cabecera pegajosa con migas, título editable y utilidades */
@@ -368,7 +373,9 @@
 <script src="/variante/comun.js"></script>
 <script>
 let B = null;
-const ST = Object.assign({ vista: 'mis', q: '', agrupar: 'fecha', soloMias: true, cerrados: {}, filtro: 'todas', modo: 'lista', dens: 'normal' }, JSON.parse(localStorage.getItem('matriz-a') || '{}'));
+const ST = Object.assign({ vista: 'matriz', q: '', agrupar: 'fecha', soloMias: true, cerrados: {}, filtro: 'todas', modo: 'lista', dens: 'normal' }, JSON.parse(localStorage.getItem('matriz-a') || '{}'));
+// una sola vez: con la Matriz integrada (flujo + decidir dentro), el panel por defecto pasa a ser la Matriz
+if (!ST._mat) { ST._mat = true; if (ST.vista === 'mis') ST.vista = 'matriz'; }
 if (ST.dens === 'compacta') document.body.dataset.dens = 'compacta';
 // modo: 'lista' | 'tablero' — la vista de tablero (ex-variante B) es un formato más dentro de cada pestaña
 const MODO_TAB = ['mis', 'todas', 'matriz', 'decide', 'hechas', 'proyectos'];
@@ -645,12 +652,30 @@ function cuadranteDe(sec) {
   const imp = /importante/.test(s) && !/no\s*importante/.test(s);
   return urg && imp ? 0 : imp ? 1 : urg ? 2 : 3;
 }
-function pintarTablero(filtra) {
-  const card = (t, conChk = true) => `<div class="kcard${t.vencida ? ' venc' : ''}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${t.gid}')" onclick="abrirFicha('${t.gid}')">
-    <div class="k-tit">${conChk ? `<button class="chk" title="Hecha" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button>` : ''}<span class="t" title="Abrir ficha">${t.bloqueada ? '🔒' : ''}${esc(t.nombre)}</span></div>
-    <div class="k-meta">${chipProy(t.proyecto)} ${fechaChip(t)} ${avatar(t.asignado)}${minis(t)}</div>
-    ${ST.vista === 'decide' ? `<div class="k-dec"><button class="bt pri" onclick="event.stopPropagation();decide('${t.gid}','aprobado')">✓ Aprobar</button><button class="bt" onclick="event.stopPropagation();decide('${t.gid}','cambios')">Cambios</button><button class="bt pel" onclick="event.stopPropagation();decide('${t.gid}','rechazado')">✗</button></div>` : ''}
+// tarjeta kanban reutilizable; opts: chk=tick hecha, dec=botones decidir, est=selector de estado en la tarjeta
+function kcard(t, { chk = true, dec = false, est = false } = {}) {
+  return `<div class="kcard${t.vencida ? ' venc' : ''}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${t.gid}')" onclick="abrirFicha('${t.gid}')">
+    <div class="k-tit">${chk ? `<button class="chk" title="Hecha" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button>` : ''}<span class="t" title="Abrir ficha">${t.bloqueada ? '🔒' : ''}${esc(t.nombre)}</span></div>
+    <div class="k-meta">${chipProy(t.proyecto)} ${fechaChip(t)} ${avatar(t.asignado)}${minis(t)}${est ? `<span onclick="event.stopPropagation()">${estSel(t, 'est-mini')}</span>` : ''}</div>
+    ${dec ? `<div class="k-dec"><button class="bt pri" onclick="event.stopPropagation();decide('${t.gid}','aprobado')">✓ Aprobar</button><button class="bt" onclick="event.stopPropagation();decide('${t.gid}','cambios')">Cambios</button><button class="bt pel" onclick="event.stopPropagation();decide('${t.gid}','rechazado')">✗</button></div>` : ''}
   </div>`;
+}
+// tira inferior de la vista Matriz: el flujo de trabajo (estados) y las decisiones, sin salir del panel
+function tiraMatriz(filtra) {
+  const mias = B.tareas.filter((t) => t.mia ?? t.asignado === B.usuario);
+  const porFecha = (a, b) => (a.due || '9999-99').localeCompare(b.due || '9999-99');
+  const col = (data, titulo, ts, body, estado) => `<div class="kcol tira-col" data-col="${esc(data)}"><div class="kcol-cab">${titulo} <span class="cnt">${ts.length}</span></div>
+    <div class="kcol-body tira-body"${estado ? ` ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="this.classList.remove('drop');soltarTablero(event, '${estado}')"` : ''}>${body}</div></div>`;
+  const cols = [['En proceso', '🔥 En proceso'], ['Sin empezar', '📋 Pendientes'], ['En espera', '⏸️ En espera'], ['En revisión', '🔎 En revisión']].map(([est, titulo]) => {
+    const ts = filtra(mias.filter((t) => (t.estado || 'Sin empezar') === est)).sort(porFecha);
+    return col(est, titulo, ts, ts.length ? ts.map((t) => kcard(t, {})).join('') : '<div class="vacio-txt2">Suelta aquí</div>', est);
+  });
+  const dec = filtra(B.bloqueados || []).slice().sort(porFecha);
+  cols.push(col('decidir', '⚖️ Decidir', dec, dec.length ? dec.map((t) => kcard(t, { chk: false, dec: true })).join('') : '<div class="vacio-txt2">Nada esperando tu decisión</div>'));
+  return `<div class="tira-lbl">Tu flujo — todas tus tareas, sin salir de la Matriz</div><div class="ktab tira">${cols.join('')}</div>`;
+}
+function pintarTablero(filtra) {
+  const card = (t, conChk = true) => kcard(t, { chk: conChk, dec: ST.vista === 'decide', est: ST.vista === 'matriz' });
   let cols = [];
   if (ST.vista === 'matriz') cols = B.matriz.map((c, i) => ({ titulo: c.seccion, ts: filtra(c.tareas), cls: i === 0 ? 'rojo' : '', cuadrante: i }));
   else if (ST.vista === 'decide') cols = [{ titulo: 'Bloqueado por Cristian', ts: filtra(B.bloqueados) }];
@@ -674,10 +699,10 @@ function pintarTablero(filtra) {
 function pintarTabla() {
   const q = ST.q.trim().toLowerCase();
   const filtra = (ts) => ts.filter((t) => (!q || t.nombre.toLowerCase().includes(q) || (t.proyecto || '').toLowerCase().includes(q)) && FILTRO_OK(t));
-  if (ST.modo === 'tablero' && MODO_TAB.includes(ST.vista)) { $('#tabla').innerHTML = pintarTablero(filtra); return; }
+  if (ST.modo === 'tablero' && MODO_TAB.includes(ST.vista)) { $('#tabla').innerHTML = pintarTablero(filtra) + (ST.vista === 'matriz' ? tiraMatriz(filtra) : ''); return; }
   let html = '';
   if (ST.vista === 'matriz') {
-    html = CAB + B.matriz.map((c, i) => bloqueGrupo('q' + i, c.seccion, filtra(c.tareas), i === 0 ? 'venc' : '')).join('');
+    html = CAB + B.matriz.map((c, i) => bloqueGrupo('q' + i, c.seccion, filtra(c.tareas), i === 0 ? 'venc' : '')).join('') + tiraMatriz(filtra);
   } else if (ST.vista === 'decide') {
     html = `<div class="cab decide"><div></div><div>Bloqueado por Cristian</div><div>Fecha</div><div>Proyecto</div><div style="text-align:right">Decisión</div></div>`
       + (B.bloqueados.length ? B.bloqueados.map((t) => `<div class="fila decide">
