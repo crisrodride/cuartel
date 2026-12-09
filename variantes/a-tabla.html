@@ -962,7 +962,12 @@ async function crearNueva() {
     const r = await api('/api/tareas', { method: 'POST', body: JSON.stringify({ nombre, proyecto: $('#n-proy').value, seccion: $('#n-secc').value.trim() || null, due }) });
     cerrarNueva(); toast('Tarea creada: ' + nombre); await cargar();
     if (r.gid && !B.tareas.some((t) => t.gid === r.gid)) setTimeout(() => cargar().catch(() => {}), 3500); // si aún no ha llegado de Asana, reintenta solo
-  } catch (e) { toast('Error: ' + e.message); btn.disabled = false; return; }
+  } catch (e) {
+    // ¿nos respondió mal pero la creó igual? (Asana a veces falla al responder, no al crear)
+    try { await new Promise((s) => setTimeout(s, 1500)); await cargar(); } catch { /* intentalo solo */ }
+    if (B.tareas.some((t) => t.nombre === nombre)) { cerrarNueva(); toast('Tarea creada: ' + nombre); btn.disabled = false; return; }
+    toast('Error: ' + e.message); btn.disabled = false; return;
+  }
   btn.disabled = false;
 }
 async function addComentario() {

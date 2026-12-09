@@ -93,6 +93,16 @@ let syncando = null;
 const syncSegura = () => { if (!syncando) syncando = sync().finally(() => { syncando = null; }); return syncando; };
 // gids creados optimistamente hace <3 min: la sync en vuelo (snapshot anterior) no debe borrarlos
 const recienCreados = new Map();
+// Asana a veces crea la tarea y responde 5xx/timing-out: antes de fallar al usuario, comprobamos si la creó.
+async function crearTareaSegura(arg) {
+  try { return await fuente.createTask(arg); }
+  catch (e) {
+    const hallada = fuente.findRecent ? await fuente.findRecent(arg.nombre, arg.proyecto_gid) : null;
+    if (hallada) { console.log(`[matriz] createTask falló (${String(e?.message || e).slice(0, 100)}) pero Asana la creó: gid=${hallada.gid}`); return hallada; }
+    console.error('[matriz] createTask error:', String(e?.message || e).slice(0, 200));
+    throw e;
+  }
+}
 
 // ---------- webhook de Asana: aviso instantáneo en vez de esperar al temporizador ----------
 // El plan gratis deja crear webhooks; el recurso target es el workspace entero (una sola suscripción).
@@ -473,7 +483,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
       const notas = String(c.detalle || '').trim().slice(0, 2000);
       let nueva;
       try {
-        nueva = await fuente.createTask({ nombre: titulo + (quien ? ` — de ${quien}` : ''), proyecto_gid: proy.gid, due: fch, seccion: f.seccion || null });
+        nueva = await crearTareaSegura({ nombre: titulo + (quien ? ` — de ${quien}` : ''), proyecto_gid: proy.gid, due: fch, seccion: f.seccion || null });
         if (notas) await fuente.addStory(nueva.gid, `📨 Formulario «${f.titulo}"${quien ? ` por ${quien}` : ''}:\n${notas}`);
       } catch (e) { return send(res, 502, paginaForm(`<p>Asana dijo no: ${String(e?.message || e).slice(0, 140)}</p><p><a href="javascript:history.back()">Reintentar</a></p>`)); }
       db.prepare('INSERT INTO intake (slug,titulo,quien,created) VALUES (?,?,?,?)').run(f.slug, titulo, quien || null, new Date().toISOString());
@@ -663,7 +673,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
       const proy = (await fuente.projects()).find((x) => String(x.name).toLowerCase() === String(proyecto || '').trim().toLowerCase());
       if (!proy) return send(res, 400, { error: `proyecto no conocido (${proyecto || 'vacío'})` });
       let nueva;
-      try { nueva = await fuente.createTask({ nombre: String(nombre).trim(), proyecto_gid: proy.gid, due: fch || null, seccion: String(seccion || '').trim() || null }); }
+      try { nueva = await crearTareaSegura({ nombre: String(nombre).trim(), proyecto_gid: proy.gid, due: fch || null, seccion: String(seccion || '').trim() || null }); }
       catch (e) { return send(res, 502, { error: 'Asana: ' + String(e?.message || e).slice(0, 160) }); }
       // alta en el espejo al instante (optimista): la fila aparece ya; la sync/webhook de fondo la confirma con su forma definitiva
       recienCreados.set(nueva.gid, Date.now());
@@ -705,7 +715,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
       const due = pl.dias != null ? new Date(Date.now() + pl.dias * 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }) : null;
       const tituloFinal = (String(titulo || '').trim() || pl.nombre).slice(0, 200);
       let nueva;
-      try { nueva = await fuente.createTask({ nombre: tituloFinal, proyecto_gid: proy.gid, due, seccion: pl.seccion || null }); }
+      try { nueva = await crearTareaSegura({ nombre: tituloFinal, proyecto_gid: proy.gid, due, seccion: pl.seccion || null }); }
       catch (e) { return send(res, 502, { error: 'Asana: ' + String(e?.message || e).slice(0, 160) }); }
       let subs = 0;
       for (const s of pl.subtareas || []) { try { await fuente.addSubtask(nueva.gid, s); subs++; } catch { break; } }

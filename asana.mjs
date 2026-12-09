@@ -2,8 +2,10 @@
 // Solo lo que necesita el panel: proyectos, secciones, tareas, completar, comentar, mover de sección.
 import { demoFuente } from './fixtures-demo.mjs';
 
-// timeout de 15s y un reintento con espera en 429/5xx o corte de conexión
+// timeout de 15s; los GET reintentan (corte/5xx) y los POST solo en 429 (que no ejecuta la creación).
+// Un 5xx en POST lo resuelve arriba findRecent(): Asana a veces crea la tarea y responde mal.
 async function req(base, tok, method, p, body) {
+  const MAX = method === 'GET' ? 3 : 1;
   for (let intento = 0; ; intento++) {
     try {
       const res = await fetch(base + p, {
@@ -12,15 +14,20 @@ async function req(base, tok, method, p, body) {
         body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(15000),
       });
-      if ((res.status === 429 || res.status >= 500) && intento === 0) {
-        await new Promise((ok) => setTimeout(ok, 1200));
+      if (res.status === 429 && intento < MAX) {
+        const rs = Number(res.headers.get('retry-after')) || 1.2;
+        await new Promise((ok) => setTimeout(ok, Math.min(rs * 1000, 6000)));
+        continue;
+      }
+      if (res.status >= 500 && method === 'GET' && intento < MAX) {
+        await new Promise((ok) => setTimeout(ok, 1200 * (intento + 1)));
         continue;
       }
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(`${method} ${p} -> ${res.status} ${JSON.stringify(j).slice(0, 200)}`);
       return j;
     } catch (e) {
-      if (intento === 0 && ['TimeoutError', 'AbortError', 'TypeError'].includes(e?.name)) {
+      if (method === 'GET' && intento < MAX && ['TimeoutError', 'AbortError', 'TypeError'].includes(e?.name)) {
         await new Promise((ok) => setTimeout(ok, 300));
         continue;
       }
@@ -99,6 +106,17 @@ function asanaFuente({ token, base, workspace }) {
       const j = await req(base, token, 'POST', '/tasks', { data });
       if (seccion) await this.moveSection(j.data.gid, proyecto_gid, seccion);
       return j.data;
+    },
+    // red de seguridad tras un POST /tasks que respondió mal: ¿la creó igual Asana?
+    // busca por nombre en el proyecto y devuelve la recién creada (< 5 min), o null.
+    async findRecent(nombre, pgid) {
+      try {
+        const j = await req(base, token, 'GET', `/projects/${pgid}/tasks?search=${encodeURIComponent(nombre)}&opt_fields=gid,name,created_at&per_page=20`);
+        const corte = Date.now() - 5 * 60e3;
+        const candidatas = (j.data || []).filter((t) => t.name === nombre && t.created_at && Date.parse(t.created_at) > corte);
+        candidatas.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+        return candidatas[0] || null;
+      } catch { return null; }
     },
     // comentarios tipo Asana: el filtro type=comment deja fuera los eventos del registro
     async stories(gid) { const j = await req(base, token, 'GET', `/tasks/${gid}/stories?type=comment&opt_fields=gid,text,created_at,created_by.name&per_page=50`); return j.data; },
