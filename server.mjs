@@ -298,10 +298,25 @@ const send = (res, code, body, type = 'application/json; charset=utf-8', extra =
   res.writeHead(code, { 'Content-Type': type, ...extra });
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 };
+const CUERPO_MAX = 1024 * 1024; // 1 MB: nadie manda un JSON de más; evita que un POST gigante llene el heap
+class CuerpoGrande extends Error {}
 async function cuerpo(req) {
-  const raw = await new Promise((ok) => { let s = ''; req.on('data', (c) => (s += c)); req.on('end', () => ok(s)); });
+  let n = 0; let grande = false;
+  const raw = await new Promise((ok) => { let s = ''; req.on('data', (c) => { n += c.length; if (n > CUERPO_MAX) { grande = true; return; } s += c; }); req.on('end', () => ok(grande ? null : s)); });
+  if (raw === null) throw new CuerpoGrande('el cuerpo supera 1 MB');
   try { return JSON.parse(raw || '{}'); } catch { return Object.fromEntries(new URLSearchParams(raw)); }
 }
+// ---------- rate limit (el panel mira a internet por matriz.solvex.works) ----------
+// Sin esto, cualquiera fuerza la clave del login a pelo y spamea los formularios públicos.
+const LIMITES = new Map(); // clave -> {n, hasta}
+function limitado(clave, max, ventanaMs) {
+  const ahora = Date.now();
+  let e = LIMITES.get(clave);
+  if (!e || e.hasta < ahora) { e = { n: 0, hasta: ahora + ventanaMs }; LIMITES.set(clave, e); }
+  return ++e.n > max;
+}
+const ipDe = (req) => String(req.headers['cf-connecting-ip'] || req.socket?.remoteAddress || 'local').split(',')[0].trim();
+setInterval(() => { const ahora = Date.now(); for (const [k, e] of LIMITES) if (e.hasta < ahora) LIMITES.delete(k); }, 10 * 60e3).unref();
 const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // el formulario público se sirve solo, sin CSS de la app: lo mínimo y con su estilo
 const paginaForm = (interior) => `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -387,7 +402,7 @@ a{color:#3f6ae0;text-decoration:none}a:hover{text-decoration:underline}
 <form method=post action=/login class=card>
 <div class=logo>⚓ Cuartel</div>
 <p class=sub>Tu matriz de tareas: Asana en filas y columnas, sincronizada en segundos.</p>
-${err ? '<p class=err>Usuario o clave incorrectos. Pruébalo de nuevo.</p>' : ''}
+${err ? `<p class=err>${err === true ? 'Usuario o clave incorrectos. Pruébalo de nuevo.' : escHtml(err)}</p>` : ''}
 <label for=lg-u>Usuario</label>
 <input id=lg-u name=usuario value="${escHtml(usuario)}" placeholder="carda" autofocus autocapitalize=none autocomplete=username required>
 <label for=lg-c>Clave</label>
@@ -448,13 +463,17 @@ const server = await import('node:http').then(({ createServer }) => createServer
     if (p === '/login' && req.method === 'POST') {
       const c = await cuerpo(req);
       const u = userPorId(c.usuario) || (NOAUTH && !c.usuario ? ADMIN : null);
+      const claveLimites = 'login:' + ipDe(req);
       if (u && (NOAUTH || c.clave === u.clave)) {
+        LIMITES.delete(claveLimites); // acierto: el contador de fallos empieza de cero
         const exp = Date.now() + 30 * 864e5;
-        return send(res, 302, '', 'text/plain', { 'Set-Cookie': `matriz=${firm(u.id, exp)}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax`, Location: '/' });
+        return send(res, 302, '', 'text/plain', { 'Set-Cookie': `matriz=${firm(u.id, exp)}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`, Location: '/' });
       }
+      // 12 fallos por IP cada 10 min: frena la fuerza bruta sin molestar a nadie que acierta al primer intento
+      if (limitado(claveLimites, 12, 10 * 60e3)) return send(res, 429, paginaLogin('Demasiados intentos seguidos. Espera 10 minutos y prueba otra vez.'), 'text/html; charset=utf-8');
       return send(res, 401, paginaLogin(true, c.usuario), 'text/html; charset=utf-8');
     }
-    if (p === '/salir') return send(res, 302, '', 'text/plain', { 'Set-Cookie': 'matriz=; Path=/; Max-Age=0', Location: '/login' });
+    if (p === '/salir') return send(res, 302, '', 'text/plain', { 'Set-Cookie': 'matriz=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax', Location: '/login' });
 
     // precios: página pública, visible sin sesión
     if (p === '/precios' && req.method === 'GET') return send(res, 200, paginaPrecios(), 'text/html; charset=utf-8');
@@ -472,6 +491,8 @@ const server = await import('node:http').then(({ createServer }) => createServer
       const f = db.prepare('SELECT * FROM formularios WHERE slug=?').get(mf[1]);
       if (!f) return send(res, 404, paginaForm('<p>No existe ese formulario (o lo borramos).</p><p><a href="/">Ir al Cuartel</a></p>'));
       if (req.method === 'GET') return send(res, 200, paginaForm(paginaFormCampos(f)), 'text/html; charset=utf-8');
+      // el enlace es público: 10 envíos por IP y formulario cada 10 min (el honeypot solo para bots tontos)
+      if (limitado('form:' + ipDe(req) + ':' + mf[1], 10, 10 * 60e3)) return send(res, 429, paginaForm('<p>Has enviado varias tareas seguidos desde esta dirección. Espera 10 minutos y prueba otra vez.</p><p><a href="javascript:history.back()">Volver</a></p>'), 'text/html; charset=utf-8');
       const c = await cuerpo(req);
       const titulo = String(c.titulo || '').trim().slice(0, 160);
       if (!titulo) return send(res, 400, paginaForm('<p>Hace falta un título para la tarea.</p><p><a href="javascript:history.back()">Volver</a></p>'));
@@ -830,6 +851,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
       return send(res, 200, { ok: true, objetivo: db.prepare('SELECT * FROM objetivos WHERE id=?').get(r.lastInsertRowid) });
     }
     if (req.method === 'POST' && p === '/api/token') {
+      if (!usuarioActual(req)?.admin) return send(res, 403, { error: 'solo el admin cambia el token de Asana' });
       const { token } = await cuerpo(req);
       if (!token || token.length < 10) return send(res, 400, { error: 'token demasiado corto' });
       const nueva = crearFuente({ token: token.trim(), base: ASANA_BASE, workspace: CFG.workspace || undefined });
@@ -846,6 +868,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
       return send(res, r.error ? 502 : 200, { ok: !r.error, usuario, ...r });
     }
     if (req.method === 'DELETE' && p === '/api/token') {
+      if (!usuarioActual(req)?.admin) return send(res, 403, { error: 'solo el admin borra el token de Asana' });
       fs.rmSync(tokenPath, { force: true });
       fuente = crearFuente({});
       usuario = 'demo';
@@ -854,6 +877,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
     }
     return send(res, 404, { error: `no existe ${p}` });
   } catch (e) {
+    if (e instanceof CuerpoGrande) return send(res, 413, { error: e.message });
     return send(res, 500, { error: String(e?.message || e) });
   }
 }));

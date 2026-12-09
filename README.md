@@ -99,6 +99,15 @@ gateway (2,3 GB) pesa más que los paneles (~200 MB); el problema de fondo es qu
 - **Dependencias** (campo propio de Cuartel, la API de Asana no las da en plan gratis): tabla SQLite `dependencias`, `POST /api/tarea/:gid/dependencias` (valida existencia, no self, sin ciclos DFS, máx 12). El board marca `bloqueada` 🔒 en la fila; la ficha lista dependencias y permite editarlas con buscador. Sobreviven a la sync (local) y se limpian solas si Asana borra la tarea.
 - Verificación: `node scripts/smoke.mjs` (añade 11 checks nuevos) + `node scripts/ui-nueva.mjs` (Chromium real: 12 checks de modal/tecla/candado/dependencias en ficha). Producción (8878) reiniciado y con las rutas nuevas vivas.
 
+## Seguridad y copias (09-dic)
+El panel mira a internet (`matriz.solvex.works`), así que:
+- **Cuerpo máximo de 1 MB** en cualquier POST (`cuerpo()`): más grande → 413.
+- **Rate limit en memoria**: login 12 fallos por IP cada 10 min (el contador se resetea al acertar) → 429 con mensaje; formularios públicos 10 envíos por IP y slug cada 10 min → 429.
+- **Cookie de sesión con `Secure`** (el sitio vive detrás de Cloudflare en HTTPS; en `http://localhost` los navegadores también la aceptan).
+- **`POST/DELETE /api/token` solo-admin**: antes cualquier usuario logueado (p.ej. Erick) podía cambiar el token de Asana.
+- **Copia diaria del espejo**: `scripts/backup-db.mjs` hace checkpoint del WAL, copia a `data/backups/matriz-AAAA-MM-DD.db` y deja 7. La BD guarda lo que Asana NO tiene (dependencias, responsables, decisiones, objetivos, formularios, intake). Cron del host:
+  `30 4 * * * docker exec openclaw-piloto node /workspace/constructor/proyectos/matriz/scripts/backup-db.mjs >> /tmp/matriz-backup.log 2>&1`
+
 ## Qué falta
 **Los pendientes vivos están en el vault**: `/workspace/buzon/enviado/2026-12-04-2245-constructor-pendientes-matriz.md`
 (vista y funciones → Claude Code desde el vault; infraestructura → Constructor). Brief completo

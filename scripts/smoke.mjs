@@ -234,6 +234,30 @@ try {
   check('basic con clave con dos puntos -> 200', rOk.status === 200, String(rOk.status));
   const rMal = await fetch('http://localhost:8882/api/board', { headers: { Authorization: 'Basic ' + Buffer.from('carda:nope').toString('base64') } });
   check('basic con clave mala -> 401', rMal.status === 401, String(rMal.status));
+
+  // ---- seguridad: cuerpo máximo, rate limit de login y de formularios, token solo-admin ----
+  const rGordo = await fetch('http://localhost:8881/api/tareas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: 'x'.repeat(1024 * 1024 + 100), proyecto: 'Empresa' }) });
+  check('cuerpo de más de 1 MB -> 413', rGordo.status === 413, String(rGordo.status));
+
+  // login: sesión por cookie manda sobre el token; con cookie de admin el gate pasa (y el token corto falla después)
+  const rLogin = await fetch('http://localhost:8882/login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'usuario=carda&clave=to:ken', redirect: 'manual' });
+  const cookieMatriz = (rLogin.headers.get('set-cookie') || '').split(';')[0];
+  check('login devuelve cookie con Secure', rLogin.status === 302 && /Secure/.test(rLogin.headers.get('set-cookie') || ''), `${rLogin.status} ${rLogin.headers.get('set-cookie')}`);
+  const rTokBasic = await fetch('http://localhost:8882/api/token', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Basic ' + Buffer.from('carda:to:ken').toString('base64') }, body: '{"token":"cortísimo"}' });
+  check('cambiar token con basic (sin sesión) -> 403', rTokBasic.status === 403, String(rTokBasic.status));
+  const rTokCookie = await fetch('http://localhost:8882/api/token', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookieMatriz }, body: '{"token":"cortísimo"}' });
+  check('admin con sesión pasa el gate del token (400 por corto, no 403)', rTokCookie.status === 400, String(rTokCookie.status));
+
+  // rate limit de login: 12 fallos seguidos -> el 13º es 429
+  let rLoginMalo = null;
+  for (let i = 0; i < 13; i++) rLoginMalo = await fetch('http://localhost:8882/login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'usuario=carda&clave=incorrecta', redirect: 'manual' });
+  check('13 fallos de login seguidos -> 429', rLoginMalo.status === 429, String(rLoginMalo.status));
+
+  // rate limit del formulario público: 10 envíos van, el 11º es 429
+  const fForm = await post('http://localhost:8881/api/formularios', { titulo: 'Formulario de humo', proyecto: 'Empresa' });
+  let rForm = null;
+  for (let i = 0; i < 11; i++) rForm = await fetch(`http://localhost:8881/f/${fForm.slug}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ titulo: 'envío de prueba ' + i }) });
+  check('11º envío al formulario público -> 429', rForm.status === 429, String(rForm.status));
 } catch (e) {
   console.error('SMOKE EXCEPCIÓN:', e.message);
   fallos++;
