@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cuartel</title>
+<title>Enfoque — prioridades del equipo</title>
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -224,7 +224,7 @@
   .st.hecha span { text-decoration: line-through; color: var(--mut); }
   .st-form { display: flex; gap: 6px; margin-top: 8px; }
   .st-form input { flex: 1; height: 30px; border: 1px solid var(--borde); background: var(--sup2); border-radius: 8px; padding: 0 10px; color: var(--tx); min-width: 0; }
-  /* responsables (campo propio de Cuartel) + mini-avatares apilados */
+  /* responsables (campo propio de Enfoque) + mini-avatares apilados */
   .avs { display: inline-flex; margin-left: 3px; }
   .av.mini { width: 18px; height: 18px; font-size: 8.5px; margin-left: -4px; box-shadow: 0 0 0 1.5px var(--sup); }
   .rchip .av { width: 18px; height: 18px; font-size: 8.5px; }
@@ -346,7 +346,7 @@
 <body>
 <div class="top">
   <div class="top-1">
-    <h1>⚓ Cuartel <span id="quien" style="font-size:12px;font-weight:500;opacity:.55"></span></h1><span class="esp"></span>
+    <h1>⚓ Enfoque <span id="quien" style="font-size:12px;font-weight:500;opacity:.55"></span></h1><span class="esp"></span>
     <span class="estado" id="estado"></span>
     <button class="ic" onclick="sincronizarAhora().then(cargar).catch(e=>toast('Sync falló: '+e.message))" title="Sincronizar con Asana">⟳</button>
     <button class="ic" id="avisos" onclick="activarAvisos()" title="Avisos push en este dispositivo">🔔</button>
@@ -357,7 +357,7 @@
         <button class="u-item" id="u-equipo" onclick="cerrarMenuU(); abrirEquipo()" style="display:none">👥 Equipo <span class="k">gestiona usuarios</span></button>
         <button class="u-item" onclick="cerrarMenuU(); cambiarTema()">◐ Cambiar tema <span class="k" id="u-tema">—</span></button>
         <button class="u-item" onclick="cerrarMenuU(); abrirAtajos()">⌨️ Atajos de teclado <span class="k">/ j k n t</span></button>
-        <a class="u-item" href="/precios" title="Planes y precios de Cuartel">💳 Precios</a>
+        <a class="u-item" href="/precios" title="Planes y precios de Enfoque">💳 Precios</a>
         <a class="u-item peligro" href="/salir" title="Cierra la sesión en este navegador">⎋ Cerrar sesión</a>
       </div></span>
     <span id="plant-env"><button class="bt" id="btn-plant" onclick="togglePlantillas(event)" title="Crear desde plantilla" style="display:none">📋&#8201;Plantilla ▾</button><div class="plant-menu" id="plant-menu"></div></span>
@@ -580,7 +580,7 @@ function bloqueGrupo(clave, titulo, ts, extraCls = '') {
     ${cerrado ? '' : ts.length ? ts.map(fila).join('') : '<div class="vacio-txt" style="padding-left:52px">Vacío</div>'}`;
 }
 
-// ---- responsables (campo propio de Cuartel; Asana gratis no admite multi-asignación) ----
+// ---- responsables (campo propio de Enfoque; Asana gratis no admite multi-asignación) ----
 const parseResp = (t) => { try { const a = JSON.parse(t.responsables || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 const minis = (t) => {
   const r = parseResp(t);
@@ -873,7 +873,7 @@ async function pintarFicha() {
         <div class="radd" style="margin-top:6px"><input id="f-resp" list="f-resp-list" placeholder="+ responsable" onkeydown="if (event.key === 'Enter') addResp()"><datalist id="f-resp-list">${(B.responsables || []).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></div>
       </div>
     </div>
-    <div class="f-sec"><h3>Dependencias · Cuartel</h3>
+    <div class="f-sec"><h3>Dependencias · Enfoque</h3>
       <div class="rchips">${DEPS.length ? DEPS.map((x) => `<span class="rchip" title="${x.completada ? 'Terminada: ya no bloquea' : 'Bloquea hasta terminarla'}">${x.completada ? '✅' : '🔒'}<span class="linkt" style="cursor:pointer" onclick="irDep('${x.gid}')">${esc(x.nombre)}</span><button title="Quitar dependencia" onclick="quitarDep('${x.gid}')">✕</button></span>`).join('') : '<span class="sec">Sin dependencias. Esta tarea irá 🔒 hasta que se terminen las que pongas aquí.</span>'}</div>
       ${(d.dependencias?.bloquea || []).length ? `<div style="font-size:11px;color:var(--mut);margin-top:6px">Bloquea a: ${d.dependencias.bloquea.map((x) => `<span class="linkt" style="cursor:pointer" onclick="irDep('${x.gid}')">${esc(x.nombre)}</span>`).join(', ')}</div>` : ''}
       <div class="radd"><input id="f-dep" list="f-dep-list" placeholder="Depende de… (busca por título)" onkeydown="if (event.key === 'Enter') addDep()"><datalist id="f-dep-list">${depOptions()}</datalist><button class="bt pri" onclick="addDep()">Añadir</button></div>
@@ -957,7 +957,7 @@ async function guardaResp(arr) {
 }
 const quitarResp = (n) => guardaResp(RESP.filter((x) => x !== n));
 function addResp() { const i = $('#f-resp'); const v = i.value.trim(); if (!v) return; if (RESP.includes(v)) return toast('Ya está'); guardaResp([...RESP, v]); }
-// ---- dependencias (campo propio de Cuartel: la API de Asana no las trae en plan gratis) ----
+// ---- dependencias (campo propio de Enfoque: la API de Asana no las trae en plan gratis) ----
 const depOptions = () => B.tareas.filter((t) => t.gid !== FICHA && !DEPS.some((x) => x.gid === t.gid)).slice(0, 400)
   .map((t) => `<option value="${esc(t.nombre)}">${esc(t.proyecto || '')}</option>`).join('');
 async function guardaDeps(arr) {
@@ -1101,7 +1101,7 @@ document.addEventListener('click', (e) => { if (!e.target.closest('.u-wrap')) ce
 function abrirCfg() {
   if (!B || !B.usuario) return;
   const oscuro = document.documentElement.dataset.tema === 'oscuro' || (!document.documentElement.dataset.tema && matchMedia('(prefers-color-scheme: dark)').matches);
-  const pushOk = localStorage.getItem('cuartel-push') === 'ok';
+  const pushOk = localStorage.getItem('enfoque-push') === 'ok';
   $('#cfg').innerHTML = `
     <div class="cfg-cab"><h2>Ajustes</h2><button class="ic" onclick="cerrarCfg()" title="Cerrar">✕</button></div>
     <div class="cfg-sec"><h3>Apariencia</h3>
@@ -1223,7 +1223,7 @@ async function crearUsuario() {
   } catch (e) { toast('Error: ' + e.message); }
 }
 // el botón 🔔 avisa de una vez si el navegador ya tiene permiso concedido (el prompt solo se muestra una vez)
-if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && localStorage.getItem('cuartel-push') !== 'ok') activarAvisos().catch(() => {});
+if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && localStorage.getItem('enfoque-push') !== 'ok') activarAvisos().catch(() => {});
 // ---- avisos push (PWA en móvil y portátil) ----
 const urlB64 = (b64) => { const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/')); return new Uint8Array([...s].map((c) => c.charCodeAt(0))); };
 async function activarAvisos() {
@@ -1235,12 +1235,12 @@ async function activarAvisos() {
     const { key } = await api('/api/push/vapid');
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(key) });
     await api('/api/push/subscribe', { method: 'POST', body: JSON.stringify(sub.toJSON()) });
-    localStorage.setItem('cuartel-push', 'ok');
+    localStorage.setItem('enfoque-push', 'ok');
     $('#avisos').classList.add('on');
     toast('Avisos activados en este dispositivo 🔔');
   } catch (e) { toast('No pudo activarse: ' + e.message); }
 }
-if (localStorage.getItem('cuartel-push') === 'ok') $('#avisos').classList.add('on');
+if (localStorage.getItem('enfoque-push') === 'ok') $('#avisos').classList.add('on');
 // el SW se registra al cargar la página (sin esperar al clic): sin SW registrado Chrome no ofrece «Instalar app»
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // la primera vez que un ADMIN entra sin ninguna tarea, se le abre el modal «Nueva tarea» — el paso más corto a valor

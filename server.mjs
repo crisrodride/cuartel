@@ -213,7 +213,7 @@ async function sync() {
         for (const c of hues) {
           try {
             await fuente.assignTask(c.gid, yo.gid);
-            await fuente.addStory(c.gid, 'Cuartel ⚓: vencida y sin dueño, te la asigno automaticamente.');
+            await fuente.addStory(c.gid, 'Enfoque ⚓: vencida y sin dueño, te la asigno automaticamente.');
             db.prepare('UPDATE tareas SET asignado=?, actualizado=? WHERE gid=?').run(yo.name, new Date().toISOString(), c.gid);
             autoasig++;
           } catch {}
@@ -228,14 +228,14 @@ async function sync() {
   try {
     const n = db.prepare('SELECT COUNT(*) c FROM tareas WHERE completed=0 AND seccion=?').get(CFG.seccionBloqueados)?.c ?? 0;
     const antes = Number(getMeta('avisado_bloqueados') ?? n);
-    if (n > antes) await notificar('Te tocan ' + n + ' decisiones', 'Hay tareas bloqueadas esperando tu OK en el Cuartel.', '/', 'decide', ADMIN.id);
+    if (n > antes) await notificar('Te tocan ' + n + ' decisiones', 'Hay tareas bloqueadas esperando tu OK en el Enfoque.', '/', 'decide', ADMIN.id);
     setMeta('avisado_bloqueados', String(n));
     // avisos a usuarios limitados (Erick): asignaciones nuevas suyas y vencidas suyas
     for (const eu of USERS.filter((x) => x.vista === 'limitada')) {
       const suyas = db.prepare('SELECT due, asignado, proyecto FROM tareas WHERE completed=0').all().filter((t) => visible(eu, t));
       const asig = suyas.filter((t) => esAsignado(eu, t)).length;
       const venc = suyas.filter((t) => t.due && t.due < hoy()).length;
-      if (asig > Number(getMeta('avis_asig_' + eu.id) ?? asig)) await notificar('Tareas nuevas para ti', 'Te han asignado trabajo nuevo en el Cuartel.', '/', 'asig', eu.id);
+      if (asig > Number(getMeta('avis_asig_' + eu.id) ?? asig)) await notificar('Tareas nuevas para ti', 'Te han asignado trabajo nuevo en el Enfoque.', '/', 'asig', eu.id);
       if (venc > 0 && venc > Number(getMeta('avis_venc_' + eu.id) ?? venc)) await notificar('Tienes ' + venc + ' tareas vencidas', 'Fechas pasadas que hay que cerrar.', '/', 'venc', eu.id);
       setMeta('avis_asig_' + eu.id, String(asig));
       setMeta('avis_venc_' + eu.id, String(venc));
@@ -372,7 +372,7 @@ setInterval(() => { const ahora = Date.now(); for (const [k, e] of LIMITES) if (
 const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // el formulario público se sirve solo, sin CSS de la app: lo mínimo y con su estilo
 const paginaForm = (interior) => `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>⚓ Cuartel — formulario</title>
+<title>⚓ Enfoque — formulario</title>
 <style>body{font-family:system-ui,-apple-system,sans-serif;background:#0f1115;color:#e8eaed;display:grid;place-items:center;min-height:100vh;margin:0}
 .caja{background:#171a21;border:1px solid #262a35;border-radius:14px;padding:26px 28px;width:min(92vw,520px)}
 h1{font-size:17px;margin:0 0 4px}.sub{color:#8b93a5;font-size:13px;margin:0 0 18px}
@@ -395,7 +395,7 @@ const paginaFormCampos = (f) => `<h1>${escHtml(f.titulo)}</h1><p class="sub">Va 
 const idUsuarioValido = (s) => /^[a-z0-9][a-z0-9._-]{1,23}$/.test(s);
 const guardarUsuarios = () => fs.writeFileSync(path.join(DATA, 'usuarios.json'), JSON.stringify(USERS, null, 2) + '\n', { mode: 0o600 });
 const paginaRegistro = (err, datos = {}) => `<!doctype html><html lang="es"><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>Cuartel — crea tu cuenta</title>
+<title>Enfoque — crea tu cuenta</title>
 <style>
 body{margin:0;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#f6f7f9;color:#1e1f21;display:grid;place-items:center;min-height:100vh}
 .card{width:min(92vw,380px);background:#fff;border:1px solid #e6e9ed;border-radius:14px;padding:28px 26px;box-shadow:0 1px 2px rgba(15,23,42,.05),0 8px 28px rgba(15,23,42,.08)}
@@ -414,7 +414,7 @@ a{color:#3f6ae0;text-decoration:none}a:hover{text-decoration:underline}
 @media (prefers-color-scheme:dark){body{background:#16171a;color:#eceef1}.card{background:#1f2125;border-color:#32353b}input{background:#16171a;border-color:#3a3e45;color:#eceef1}.err{background:#3a1f1f;color:#ff7b72}.ok{background:#12351f;color:#5ad188}}
 </style></head><body>
 <form method=post action=/registro class=card>
-<div class=logo>⚓ Cuartel</div>
+<div class=logo>⚓ Enfoque</div>
 <p class=sub>Crea tu cuenta y entra al momento. Con lo que haya a tu nombre en Asana verás tu trabajo; lo demás lo activa Cristian cuando toque.</p>
 ${err ? `<p class=err>${escHtml(err)}</p>` : ''}
 ${datos.ok ? `<p class=ok>Cuenta creada. Ya puedes entrar con tu clave.</p>` : ''}
@@ -430,12 +430,12 @@ ${datos.ok ? `<p class=ok>Cuenta creada. Ya puedes entrar con tu clave.</p>` : '
 
 // ---------- vista tablero ----------
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }); // UTC+4: no cambiar de día a las 04:00
-// responsables: campo propio de Cuartel (Asana no tiene multi-asignación en plan gratis); JSON en el espejo
+// responsables: campo propio de Enfoque (Asana no tiene multi-asignación en plan gratis); JSON en el espejo
 const parseResp = (v) => { try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 function board(usuario) {
   const u = usuario || ADMIN;
   const abiertas = db.prepare('SELECT * FROM tareas WHERE completed=0 ORDER BY CASE WHEN due IS NULL THEN 1 ELSE 0 END, due').all().filter((t) => visible(u, t));
-  // dependencias: campo propio de Cuartel (la API de Asana no las trae en plan gratis)
+  // dependencias: campo propio de Enfoque (la API de Asana no las trae en plan gratis)
   const paresDep = db.prepare('SELECT task_gid, dep_gid FROM dependencias').all();
   const gidsAbiertos = new Set(abiertas.map((t) => t.gid));
   const bloqueadas = new Set(paresDep.filter((d) => gidsAbiertos.has(d.task_gid) && gidsAbiertos.has(d.dep_gid)).map((d) => d.task_gid));
@@ -474,7 +474,7 @@ function board(usuario) {
 
 // login y precios: páginas públicas propias (un usuario nuevo entra por aquí)
 const paginaLogin = (err, usuario = '') => `<!doctype html><html lang="es"><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>Cuartel — acceso</title>
+<title>Enfoque — acceso</title>
 <style>
 body{margin:0;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#f6f7f9;color:#1e1f21;display:grid;place-items:center;min-height:100vh}
 .card{width:min(92vw,360px);background:#fff;border:1px solid #e6e9ed;border-radius:14px;padding:28px 26px;box-shadow:0 1px 2px rgba(15,23,42,.05),0 8px 28px rgba(15,23,42,.08)}
@@ -492,7 +492,7 @@ a{color:#3f6ae0;text-decoration:none}a:hover{text-decoration:underline}
 @media (prefers-color-scheme:dark){body{background:#16171a;color:#eceef1}.card{background:#1f2125;border-color:#32353b}input{background:#16171a;border-color:#3a3e45;color:#eceef1}.err{background:#3a1f1f;color:#ff7b72}}
 </style></head><body>
 <form method=post action=/login class=card>
-<div class=logo>⚓ Cuartel</div>
+<div class=logo>⚓ Enfoque</div>
 <p class=sub>Tu matriz de tareas: Asana en filas y columnas, sincronizada en segundos.</p>
 ${err ? `<p class=err>${err === true ? 'Usuario o clave incorrectos. Pruébalo de nuevo.' : escHtml(err)}</p>` : ''}
 ${usuario ? `<p class=pista>Estás entrando como <b>${escHtml(usuario)}</b> — si la clave no te vale, revisa mayúsculas y espacios, o pídesela de nuevo a Cristian.</p>` : '<p class=pista>¿Es tu primera vez? Entra con el usuario y la clave que te dio Cristian. Si no los tienes, pídelos antes de seguir.</p>'}
@@ -505,7 +505,7 @@ ${usuario ? `<p class=pista>Estás entrando como <b>${escHtml(usuario)}</b> — 
 </form></body></html>`;
 
 const paginaPrecios = () => { const y = new Date().getFullYear(); return `<!doctype html><html lang="es"><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>Cuartel — precios</title>
+<title>Enfoque — precios</title>
 <style>
 body{margin:0;font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#f6f7f9;color:#1e1f21}
 .wrap{max-width:1000px;margin:0 auto;padding:40px 20px 60px}
@@ -527,7 +527,7 @@ h1{font-size:30px;letter-spacing:-.02em;margin:26px 0 6px}
 a.volver{color:#3f6ae0;text-decoration:none}
 @media (prefers-color-scheme:dark){body{background:#16171a;color:#eceef1}.plan{background:#1f2125;border-color:#32353b}.cta.sec{background:#272a2f;border-color:#3a3e45;color:#eceef1}.lead,.nota,.precio small{color:#9a9fa8}.plan ul{color:#c6c9ce}}
 </style></head><body><div class=wrap>
-<a class=logo href="/">⚓ Cuartel</a>
+<a class=logo href="/">⚓ Enfoque</a>
 <h1>Precios</h1>
 <p class=lead>La matriz que convierte tu caos de Asana en filas y columnas claras. Sin instalación: te creas tu cuenta y entras.</p>
 <div class=planes>
@@ -541,7 +541,7 @@ ${stripeActivo() ? '<a class=cta href="/stripe/checkout?plan=pro">Empezar con Pr
 <ul><li>✔ Todo lo de Pro</li><li>✔ Vistas compartidas y responsables</li><li>✔ Soporte prioritario</li></ul>
 ${stripeActivo() ? '<a class="cta sec" href="/stripe/checkout?plan=equipo">Empezar con Equipo</a>' : '<a class="cta sec" href=/login>Hablar</a>'}</div>
 </div>
-<p class=nota>Precios de lanzamiento provisionales (${y}). Sin permanencia: baja cuando quieras. · <a class=volver href="/">Volver a Cuartel</a></p>
+<p class=nota>Precios de lanzamiento provisionales (${y}). Sin permanencia: baja cuando quieras. · <a class=volver href="/">Volver a Enfoque</a></p>
 </div></body></html>`; };
 
 // ---------- servidor ----------
@@ -587,7 +587,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
           mode: 'subscription',
           'line_items[0][price_data][currency]': 'eur',
           'line_items[0][price_data][unit_amount]': String(PLANES[plan].precio),
-          'line_items[0][price_data][product_data][name]': 'Cuartel ' + PLANES[plan].nombre,
+          'line_items[0][price_data][product_data][name]': 'Enfoque ' + PLANES[plan].nombre,
           'line_items[0][price_data][recurring][interval]': 'month',
           'line_items[0][quantity]': '1',
           'client_reference_id': ua.id,
@@ -607,8 +607,8 @@ const server = await import('node:http').then(({ createServer }) => createServer
       const ua2 = uid ? userPorId(uid) : null;
       const plan = planDe(ua2);
       return send(res, 200, paginaForm(plan !== 'solo'
-        ? `<p style="font-size:19px">✅ Pago recibido: <b>${escHtml(PLANES[plan].nombre)}</b> activo.</p><p>Ya puedes usar todo lo del plan. <a href="/">Ir a mi Cuartel</a></p>`
-        : `<p>El pago todavía no consta (Stripe puede tardar unos segundos). <a href="/">Ir a mi Cuartel</a> y recarga; si el plan no aparece, avisa a Cristian.</p>`), 'text/html; charset=utf-8');
+        ? `<p style="font-size:19px">✅ Pago recibido: <b>${escHtml(PLANES[plan].nombre)}</b> activo.</p><p>Ya puedes usar todo lo del plan. <a href="/">Ir a mi Enfoque</a></p>`
+        : `<p>El pago todavía no consta (Stripe puede tardar unos segundos). <a href="/">Ir a mi Enfoque</a> y recarga; si el plan no aparece, avisa a Cristian.</p>`), 'text/html; charset=utf-8');
     }
     // /webhook/stripe — Stripe avisa aquí SIN cookie; se verifica la firma HMAC sobre el cuerpo EXACTO.
     if (p === '/webhook/stripe' && req.method === 'POST') {
@@ -745,7 +745,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
     const mf = p.match(/^\/f\/([a-z0-9-]+)$/);
     if (mf) {
       const f = db.prepare('SELECT * FROM formularios WHERE slug=?').get(mf[1]);
-      if (!f) return send(res, 404, paginaForm('<p>No existe ese formulario (o lo borramos).</p><p><a href="/">Ir al Cuartel</a></p>'));
+      if (!f) return send(res, 404, paginaForm('<p>No existe ese formulario (o lo borramos).</p><p><a href="/">Ir al Enfoque</a></p>'));
       if (req.method === 'GET') return send(res, 200, paginaForm(paginaFormCampos(f)), 'text/html; charset=utf-8');
       // el enlace es público: 10 envíos por IP y formulario cada 10 min (el honeypot solo para bots tontos)
       if (limitado('form:' + ipDe(req) + ':' + mf[1], 10, 10 * 60e3)) return send(res, 429, paginaForm('<p>Has enviado varias tareas seguidos desde esta dirección. Espera 10 minutos y prueba otra vez.</p><p><a href="javascript:history.back()">Volver</a></p>'), 'text/html; charset=utf-8');
@@ -765,7 +765,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
       } catch (e) { return send(res, 502, paginaForm(`<p>Asana dijo no: ${String(e?.message || e).slice(0, 140)}</p><p><a href="javascript:history.back()">Reintentar</a></p>`)); }
       db.prepare('INSERT INTO intake (slug,titulo,quien,created) VALUES (?,?,?,?)').run(f.slug, titulo, quien || null, new Date().toISOString());
       syncSegura().catch(() => {});
-      return send(res, 200, paginaForm(`<p style="font-size:19px">✅ Recibido: <b>${escHtml(titulo)}</b></p><p>En «${escHtml(f.proyecto)}"${f.seccion ? ` / ${escHtml(f.seccion)}` : ''}. <a href="/f/${f.slug}">Meter otra</a> · <a href="/">Cuartel</a></p>`));
+      return send(res, 200, paginaForm(`<p style="font-size:19px">✅ Recibido: <b>${escHtml(titulo)}</b></p><p>En «${escHtml(f.proyecto)}"${f.seccion ? ` / ${escHtml(f.seccion)}` : ''}. <a href="/f/${f.slug}">Meter otra</a> · <a href="/">Enfoque</a></p>`));
     }
 
     // webhook de Asana entra SIN cookie (Asana no la manda); se protege con la cabecera X-Hook-Secret
@@ -824,7 +824,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
       const uid = usuarioActual(req)?.id || ADMIN.id;
       db.prepare('INSERT INTO suscripciones (endpoint, creado, usuario, keys) VALUES (?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET creado=excluded.creado, usuario=excluded.usuario, keys=excluded.keys').run(s.endpoint, new Date().toISOString(), uid, s.keys ? JSON.stringify(s.keys) : null);
       // prueba solo al que se acaba de apuntar, no a todos los dispositivos
-      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify({ title: 'Cuartel', body: 'Prueba de aviso: así te llegará cuando algo te necesite 🔔', url: '/', tag: 'test' })); }
+      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify({ title: 'Enfoque', body: 'Prueba de aviso: así te llegará cuando algo te necesite 🔔', url: '/', tag: 'test' })); }
       catch (e) { return send(res, 200, { ok: true, aviso_de_prueba: 'no llegó (' + (e.message || 'error') + ')', usuario: uid }); }
       return send(res, 200, { ok: true, aviso_de_prueba: 'enviado', usuario: uid });
     }
@@ -911,7 +911,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
       await fuente.addStory(m[1], q && !q.admin ? `${q.nombre}: ${t}` : t);
       return send(res, 200, { ok: true });
     }
-    // dependencias (campo Cuartel): «depende de» como lista de gids; sustituye la anterior
+    // dependencias (campo Enfoque): «depende de» como lista de gids; sustituye la anterior
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/dependencias$/)) && req.method === 'POST') {
       const { depende } = await cuerpo(req);
       const gid = m[1];
@@ -998,7 +998,7 @@ const server = await import('node:http').then(({ createServer }) => createServer
       await syncSegura().catch(() => {});
       return send(res, 200, { ok: true, gid: nueva.gid, nombre: tituloFinal, subtareas: subs });
     }
-    // responsables (campo Cuartel): solo espejo local, Asana no lo soporta en plan gratis
+    // responsables (campo Enfoque): solo espejo local, Asana no lo soporta en plan gratis
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/responsables$/)) && req.method === 'POST') {
       const { responsables } = await cuerpo(req);
       const arr = [...new Set((Array.isArray(responsables) ? responsables : []).map((x) => String(x).trim()).filter(Boolean))].slice(0, 8);

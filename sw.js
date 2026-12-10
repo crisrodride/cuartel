@@ -2,7 +2,7 @@
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data?.json() || {}; } catch {}
-  e.waitUntil(self.registration.showNotification(d.title || 'Cuartel', {
+  e.waitUntil(self.registration.showNotification(d.title || 'Enfoque', {
     body: d.body || '',
     icon: '/icon-192.png',
     badge: '/icon-192.png',

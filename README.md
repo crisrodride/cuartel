@@ -1,10 +1,8 @@
-# Cuartel (antes «Matriz») — clon de las pantallas de Asana que usamos
+# Enfoque (antes «Cuartel»/«Matriz») — clon de las pantallas de Asana que usamos
 
-> **Nombre de la app: Cuartel** (06-dic). PWA instalable: la vista servida (`variantes/a-tabla.html`)
+> **Nombre de la app: Enfoque** (10-dic). PWA instalable: la vista servida (`variantes/a-tabla.html`)
 > lleva `manifest` + `apple-touch-icon` + botón 🔔 de avisos push. Nombre de app; el proyecto de
-> Asana sigue llamándose «Matriz de prioridades» y la pestaña «Matriz» es el cuadrante. Si a
-> Cristian no le convence: cambiar en `manifest.webmanifest`, `<title>`/`<h1>` de `a-tabla.html`,
-> título de `sw.js`, login y `notificar()` de `server.mjs`.
+> Asana sigue llamándose «Matriz de prioridades» y la pestaña «Matriz» es el cuadrante.
 
 Remo para no pagar Asana: lee/escribe en el Asana real por API y pinta solo lo nuestro
 (matriz de prioridades con Regla del 3, aprobaciones con botón sobre «Bloqueado por
@@ -96,7 +94,7 @@ gateway (2,3 GB) pesa más que los paneles (~200 MB); el problema de fondo es qu
 
 ## Lote 07-dic — crear tareas + dependencias
 - **Crear tarea** (botón `+ Tarea` admin, tecla `n`, modal con título/proyecto/sección/fecha): `POST /api/tareas` → Asana sí permite crear en plan gratis. `asana.mjs.createTask` + mock + smoke.
-- **Dependencias** (campo propio de Cuartel, la API de Asana no las da en plan gratis): tabla SQLite `dependencias`, `POST /api/tarea/:gid/dependencias` (valida existencia, no self, sin ciclos DFS, máx 12). El board marca `bloqueada` 🔒 en la fila; la ficha lista dependencias y permite editarlas con buscador. Sobreviven a la sync (local) y se limpian solas si Asana borra la tarea.
+- **Dependencias** (campo propio de Enfoque, la API de Asana no las da en plan gratis): tabla SQLite `dependencias`, `POST /api/tarea/:gid/dependencias` (valida existencia, no self, sin ciclos DFS, máx 12). El board marca `bloqueada` 🔒 en la fila; la ficha lista dependencias y permite editarlas con buscador. Sobreviven a la sync (local) y se limpian solas si Asana borra la tarea.
 - Verificación: `node scripts/smoke.mjs` (añade 11 checks nuevos) + `node scripts/ui-nueva.mjs` (Chromium real: 12 checks de modal/tecla/candado/dependencias en ficha). Producción (8878) reiniciado y con las rutas nuevas vivas.
 
 ## Seguridad y copias (09-dic)
