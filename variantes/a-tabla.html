@@ -338,7 +338,7 @@
     <button class="ic" id="avisos" onclick="activarAvisos()" title="Avisos push en este dispositivo">🔔</button>
     <span class="u-wrap"><button class="u-av" id="u-av" onclick="toggleUsuario(event)" title="Tu cuenta y ajustes">—</button>
       <div class="u-menu" id="u-menu">
-        <div class="u-cab"><b id="u-nombre">—</b><span id="u-rol">—</span><small id="u-alcance">—</small></div>
+        <div class="u-cab"><b id="u-nombre">—</b><span id="u-rol">—</span><small id="u-plan" style="display:none"></small><small id="u-alcance">—</small></div>
         <button class="u-item" onclick="cerrarMenuU(); abrirCfg()">⚙︎ Ajustes <span class="k">tema, vista, avisos</span></button>
         <button class="u-item" onclick="cerrarMenuU(); cambiarTema()">◐ Cambiar tema <span class="k" id="u-tema">—</span></button>
         <button class="u-item" onclick="cerrarMenuU(); abrirAtajos()">⌨️ Atajos de teclado <span class="k">/ j k n t</span></button>
@@ -1047,6 +1047,13 @@ function pintaUsuario() {
   const av = $('#u-av'); av.textContent = iniciales(u.nombre).slice(0, 2); av.style.setProperty('--h', tono(u.nombre));
   $('#u-nombre').textContent = u.nombre;
   $('#u-rol').textContent = u.admin ? 'Admin · crea y edita' : 'Operativo · decide y comenta';
+  // plan del usuario (Stripe): solo muestra la línea si tiene plan de pago
+  const planLinea = $('#u-plan');
+  if (planLinea) {
+    const p = (u.plan || 'solo');
+    planLinea.textContent = p === 'solo' ? '' : `Plan ${p === 'pro' ? 'Pro' : 'Equipo'} · 9/19 €/mes`;
+    planLinea.style.display = p === 'solo' ? 'none' : 'block';
+  }
   const tema = document.documentElement.dataset.tema || (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
   $('#u-tema').textContent = tema === 'oscuro' ? 'a claro' : 'a oscuro';
   // qué proyectos ve este usuario (solo operativos, para que entiendan el alcance)

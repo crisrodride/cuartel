@@ -293,6 +293,58 @@ function cuadranteDeSec(sec) {
 const esAsignado = (u, t) => (u.asana || []).some((n) => (t.asignado || '').toLowerCase().includes(String(n).toLowerCase()));
 const visible = (u, t) => u.vista !== 'limitada' || esAsignado(u, t) || (u.proyectos || []).some((p) => esProyecto(t, p));
 
+// ---------- planes y Stripe (cobro de verdad: Checkout + webhook) ----------
+// Precios fijos por plan (centimos EUR). El admin puede tener plan gratis (lo activa por código).
+const PLANES = {
+  solo: { nombre: 'Solo', precio: 0, etiqueta: '0 €/mes' },
+  pro: { nombre: 'Pro', precio: 900, etiqueta: '9 €/mes' },
+  equipo: { nombre: 'Equipo', precio: 1900, etiqueta: '19 €/mes' },
+};
+// claves en data/stripe.json {secret, webhook} o env STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET
+const STRIPE = (() => {
+  try { return JSON.parse(fs.readFileSync(path.join(DATA, 'stripe.json'), 'utf8')); } catch { return {}; }
+})();
+const STRIPE_SECRET = process.env.STRIPE_SECRET_KEY || STRIPE.secret || '';
+const STRIPE_WH = process.env.STRIPE_WEBHOOK_SECRET || STRIPE.webhook || '';
+const stripeActivo = () => !!STRIPE_SECRET;
+// POST/GET a la API de Stripe con fetch nativo (node 24; sin SDK — el deploy se queda en git puro)
+async function stripeApi(metodo, ruta, params = {}) {
+  const res = await fetch('https://api.stripe.com/v1' + ruta, {
+    method: metodo,
+    headers: { Authorization: 'Bearer ' + STRIPE_SECRET, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: metodo === 'GET' ? undefined : new URLSearchParams(params).toString(),
+    signal: AbortSignal.timeout(15000),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j?.error?.message || 'Stripe ' + res.status);
+  return j;
+}
+// firma del webhook: HMAC-SHA256 sobre el cuerpo EXACTO (bytes, no string) — se verifica en /webhook/stripe
+const stripeFirmaOk = (raw, cab) => {
+  if (!STRIPE_WH || !cab) return false;
+  const partes = Object.fromEntries(String(cab).split(',').map((s) => s.split('=').map((x) => x.trim())));
+  if (!partes.v1 || !partes.t) return false;
+  if (Math.abs(Date.now() / 1000 - Number(partes.t)) > 300) return false; // anti-replay
+  const esperado = createHmac('sha256', STRIPE_WH).update(`${partes.t}.${raw}`).digest('hex');
+  // comparación en tiempo constante sobre los bytes (longitudes distintas no revienta)
+  const a = Buffer.from(esperado), b = Buffer.from(String(partes.v1));
+  return a.length === b.length && createHmac('sha256', '').update(a).digest().equals(createHmac('sha256', '').update(b).digest());
+};
+// el plan de cada usuario: 'solo' (gratis, defecto) | 'pro' | 'equipo'. Los usuarios viejos
+// de data/usuarios.json no tienen el campo -> caen a 'solo' sin tocar el fichero.
+const planDe = (u) => (u && PLANES[u.plan] ? u.plan : 'solo');
+// el pago se confirma en dos sitios: el webhook (Stripe → servidor) y el return_url (navegador).
+// El return_url solo cambia el plan si Stripe YA tiene la suscripción activa: nunca por palabra de un navegador.
+async function confirmarPago(uid, sesionId) {
+  try {
+    const ses = await stripeApi('GET', '/checkout/sessions/' + sesionId);
+    if (ses.payment_status === 'paid' || ses.status === 'complete') {
+      const u = userPorId(uid);
+      if (u && u.plan !== 'pro') { u.plan = 'pro'; u.pago = { sesion: ses.id, en: new Date().toISOString() }; guardarUsuarios(); }
+    }
+  } catch { /* sin red o sin clave: el webhook lo arreglará */ }
+}
+
 // ---------- helpers HTTP ----------
 const send = (res, code, body, type = 'application/json; charset=utf-8', extra = {}) => {
   res.writeHead(code, { 'Content-Type': type, ...extra });
@@ -411,7 +463,7 @@ function board(usuario) {
   const hechas = db.prepare('SELECT gid,nombre,proyecto,proyecto_gid,due,completed_at,actualizado FROM tareas WHERE completed=1 ORDER BY COALESCE(completed_at, actualizado) DESC LIMIT 300').all().filter((t) => visible(u, t)).slice(0, 100);
   return {
     // nunca la clave en el JSON: el navegador ya tiene la cookie
-    modo: fuente.modo, usuario: { id: u.id, nombre: u.nombre, admin: !!u.admin, vista: u.vista }, quien: u.nombre, synced_at: getMeta('synced_at'),
+    modo: fuente.modo, usuario: { id: u.id, nombre: u.nombre, admin: !!u.admin, vista: u.vista, plan: planDe(u) }, quien: u.nombre, synced_at: getMeta('synced_at'),
     matriz, top3, bloqueados, proyectos, tareas: conBandera, hechas, responsables: sugResp,
     dependencias: paresDep.map((d) => [d.task_gid, d.dep_gid]),
     nombres_proyecto: db.prepare('SELECT DISTINCT proyecto FROM tareas ORDER BY proyecto').all().map((x) => x.proyecto),
@@ -484,10 +536,10 @@ a.volver{color:#3f6ae0;text-decoration:none}
 <a class="cta sec" href=/login>Entrar</a> <a class="cta sec" style="margin-top:8px" href=/registro>Crear cuenta</a></div>
 <div class="plan destacado"><span class=etq>recomendado</span><h3>Pro</h3><div class=precio>9&nbsp;<small>€/mes</small></div><span style="color:#666a72;font-size:12.5px">por usuario</span>
 <ul><li>✔ Todo lo de Solo</li><li>✔ Avisos de vencidos y fecha rápida</li><li>✔ Formularios para recibir trabajo</li><li>✔ Atajos y tablero Kanban</li></ul>
-<a class=cta href=/registro>Empezar</a></div>
+${stripeActivo() ? '<a class=cta href="/stripe/checkout?plan=pro">Empezar con Pro</a>' : '<a class=cta href=/registro>Empezar</a>'}</div>
 <div class=plan><h3>Equipo</h3><div class=precio>19&nbsp;<small>€/mes</small></div><span style="color:#666a72;font-size:12.5px">hasta 5 usuarios</span>
 <ul><li>✔ Todo lo de Pro</li><li>✔ Vistas compartidas y responsables</li><li>✔ Soporte prioritario</li></ul>
-<a class="cta sec" href=/login>Hablar</a></div>
+${stripeActivo() ? '<a class="cta sec" href="/stripe/checkout?plan=equipo">Empezar con Equipo</a>' : '<a class="cta sec" href=/login>Hablar</a>'}</div>
 </div>
 <p class=nota>Precios de lanzamiento provisionales (${y}). Sin permanencia: baja cuando quieras. · <a class=volver href="/">Volver a Cuartel</a></p>
 </div></body></html>`; };
@@ -518,6 +570,77 @@ const server = await import('node:http').then(({ createServer }) => createServer
 
     // precios: página pública, visible sin sesión
     if (p === '/precios' && req.method === 'GET') return send(res, 200, paginaPrecios(), 'text/html; charset=utf-8');
+
+    // ---------- Stripe: checkout y webhook ----------
+    // POST /stripe/checkout?plan=pro|equipo — crea una sesión de Checkout y redirige a Stripe.
+    // Requiere cookie (el comprador ya está registrado); el plan llega en client_reference_id.
+    if (p === '/stripe/checkout' && req.method === 'GET') {
+      if (!stripeActivo()) return send(res, 503, { error: 'Stripe aún no está configurado (falta data/stripe.json)' });
+      const ua = usuarioActual(req);
+      if (!ua) return send(res, 302, '', 'text/plain', { Location: '/login' });
+      const plan = u.searchParams.get('plan') === 'equipo' ? 'equipo' : 'pro';
+      const base = (CFG.publicUrl || 'https://matriz.solvex.works').replace(/\/$/, '');
+      let sesion;
+      try {
+        sesion = await stripeApi('POST', '/checkout/sessions', {
+          mode: 'subscription',
+          'line_items[0][price_data][currency]': 'eur',
+          'line_items[0][price_data][unit_amount]': String(PLANES[plan].precio),
+          'line_items[0][price_data][product_data][name]': 'Cuartel ' + PLANES[plan].nombre,
+          'line_items[0][price_data][recurring][interval]': 'month',
+          'line_items[0][quantity]': '1',
+          'client_reference_id': ua.id,
+          success_url: base + '/stripe/ok?session_id={CHECKOUT_SESSION_ID}',
+          cancel_url: base + '/precios',
+          customer_email: ua.id === ADMIN.id ? 'cristian@solvex.works' : undefined, // sin email real en usuarios.json
+          metadata: { uid: ua.id, plan },
+        });
+      } catch (e) { return send(res, 502, { error: 'Stripe: ' + String(e?.message || e).slice(0, 160) }); }
+      return send(res, 302, '', 'text/plain', { Location: sesion.url });
+    }
+    // /stripe/ok — vuelve de Stripe tras pagar: confirma el estado contra la API (nunca por palabra del navegador)
+    if (p === '/stripe/ok' && req.method === 'GET') {
+      const sid = String(u.searchParams.get('session_id') || '').trim();
+      const uid = sesiona(cookieDe(req));
+      if (sid && uid && stripeActivo()) await confirmarPago(uid, sid);
+      const ua2 = uid ? userPorId(uid) : null;
+      const plan = planDe(ua2);
+      return send(res, 200, paginaForm(plan !== 'solo'
+        ? `<p style="font-size:19px">✅ Pago recibido: <b>${escHtml(PLANES[plan].nombre)}</b> activo.</p><p>Ya puedes usar todo lo del plan. <a href="/">Ir a mi Cuartel</a></p>`
+        : `<p>El pago todavía no consta (Stripe puede tardar unos segundos). <a href="/">Ir a mi Cuartel</a> y recarga; si el plan no aparece, avisa a Cristian.</p>`), 'text/html; charset=utf-8');
+    }
+    // /webhook/stripe — Stripe avisa aquí SIN cookie; se verifica la firma HMAC sobre el cuerpo EXACTO.
+    if (p === '/webhook/stripe' && req.method === 'POST') {
+      const chunks = []; let n = 0;
+      const raw = await new Promise((ok) => { req.on('data', (c) => { chunks.push(c); n += c.length; }); req.on('end', () => ok(Buffer.concat(chunks))); });
+      if (!stripeFirmaOk(raw.toString('utf8'), req.headers['stripe-signature'])) return send(res, 401, { ok: false, error: 'firma no válida' });
+      let ev;
+      try { ev = JSON.parse(raw.toString('utf8')); } catch { return send(res, 400, { ok: false, error: 'cuerpo no es JSON' }); }
+      // solo nos interesan los eventos de cobro; el resto se contesta 200 sin hacer nada
+      if (ev.type === 'checkout.session.completed') {
+        const ses = ev.data?.object || {};
+        const uid = ses.client_reference_id || ses.metadata?.uid || ses.customer_email;
+        const u = uid ? userPorId(uid) : null;
+        if (u && planDe(u) === 'solo') { u.plan = 'pro'; u.pago = { sesion: ses.id, en: new Date().toISOString() }; guardarUsuarios(); }
+        else if (u) { u.pago = { sesion: ses.id, en: new Date().toISOString() }; guardarUsuarios(); }
+        setMeta('stripe_ultimo_pago', new Date().toISOString());
+      }
+      if (ev.type === 'invoice.payment_failed') console.log('[matriz] stripe: pago fallido', ev.data?.object?.id || '');
+      if (ev.type === 'customer.subscription.deleted') {
+        // cancela la suscripción: si el usuario no tenía otra suscripción, baja a 'solo'
+        const sub = ev.data?.object || {};
+        const uid = sub.client_reference_id || sub.metadata?.uid || null;
+        const u = uid ? userPorId(uid) : null;
+        if (u && u.plan !== 'solo') { u.plan = 'solo'; u.pago = null; guardarUsuarios(); }
+      }
+      return send(res, 200, { ok: true });
+    }
+    // GET /api/stripe/estado — qué plan tiene el usuario logueado (el menú del navegador lo pinta con esto)
+    if (p === '/api/stripe/estado' && req.method === 'GET') {
+      const ua3 = usuarioActual(req);
+      if (!ua3) return send(res, 401, { error: 'no autenticado' });
+      return send(res, 200, { plan: planDe(ua3), pago: ua3.pago || null });
+    }
 
     // registro de usuarios random: página pública, crea usuario limitada al momento
     if (p === '/registro' && req.method === 'GET') return send(res, 200, paginaRegistro(null, {}), 'text/html; charset=utf-8');
