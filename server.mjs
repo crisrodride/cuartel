@@ -337,6 +337,45 @@ const paginaFormCampos = (f) => `<h1>${escHtml(f.titulo)}</h1><p class="sub">Va 
 <div class="hp"><label>no rellenar</label><input name="hp" tabindex="-1" autocomplete="off"></div>
 <button>Enviar a Cristian</button></form>`;
 
+// ---------- registro de usuarios random ----------
+// Se auto-registran desde /registro y pueden entrar en cuanto Cristian les ponga
+// sus proyectos en data/usuarios.json (vista 'limitada' entra sola con su asignación).
+const idUsuarioValido = (s) => /^[a-z0-9][a-z0-9._-]{1,23}$/.test(s);
+const guardarUsuarios = () => fs.writeFileSync(path.join(DATA, 'usuarios.json'), JSON.stringify(USERS, null, 2) + '\n', { mode: 0o600 });
+const paginaRegistro = (err, datos = {}) => `<!doctype html><html lang="es"><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Cuartel — crea tu cuenta</title>
+<style>
+body{margin:0;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#f6f7f9;color:#1e1f21;display:grid;place-items:center;min-height:100vh}
+.card{width:min(92vw,380px);background:#fff;border:1px solid #e6e9ed;border-radius:14px;padding:28px 26px;box-shadow:0 1px 2px rgba(15,23,42,.05),0 8px 28px rgba(15,23,42,.08)}
+.logo{display:flex;align-items:center;gap:10px;margin:0 0 2px;font-size:22px;font-weight:700;letter-spacing:-.01em}
+.sub{margin:0 0 18px;color:#666a72;font-size:13.5px}
+.pista{background:#eef3fe;color:#2f4f9e;border-radius:8px;padding:9px 12px;font-size:12.5px;line-height:1.45;margin-bottom:4px}
+label{display:block;font-size:12px;font-weight:600;color:#666a72;margin:12px 0 4px}
+input{width:100%;height:42px;padding:0 12px;border:1px solid #d8dce1;border-radius:9px;background:#fff;font:inherit;box-sizing:border-box}
+input:focus{outline:none;border-color:#3f6ae0;box-shadow:0 0 0 3px rgba(63,106,224,.15)}
+button{margin-top:18px;width:100%;height:42px;border:0;border-radius:9px;background:#f0685c;color:#fff;font-weight:650;font-size:14.5px;cursor:pointer}
+button:hover{background:#d9564b}
+.err{background:#fdecec;color:#c92f2f;border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:2px}
+.ok{background:#e9f7ee;color:#1d7a43;border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:2px}
+.pie{margin-top:18px;text-align:center;font-size:12.5px;color:#666a72}
+a{color:#3f6ae0;text-decoration:none}a:hover{text-decoration:underline}
+@media (prefers-color-scheme:dark){body{background:#16171a;color:#eceef1}.card{background:#1f2125;border-color:#32353b}input{background:#16171a;border-color:#3a3e45;color:#eceef1}.err{background:#3a1f1f;color:#ff7b72}.ok{background:#12351f;color:#5ad188}}
+</style></head><body>
+<form method=post action=/registro class=card>
+<div class=logo>⚓ Cuartel</div>
+<p class=sub>Crea tu cuenta y entra al momento. Con lo que haya a tu nombre en Asana verás tu trabajo; lo demás lo activa Cristian cuando toque.</p>
+${err ? `<p class=err>${escHtml(err)}</p>` : ''}
+${datos.ok ? `<p class=ok>Cuenta creada. Ya puedes entrar con tu clave.</p>` : ''}
+<label for=rg-n>Nombre (como te llaman)</label>
+<input id=rg-n name=nombre value="${escHtml(datos.nombre || '')}" placeholder="Ana García" maxlength=60 autofocus required>
+<label for=rg-u>Usuario (solo minúsculas, números, . _ -)</label>
+<input id=rg-u name=usuario value="${escHtml(datos.usuario || '')}" placeholder="ana" autocapitalize=none autocomplete=username required>
+<label for=rg-c>Clave (mínimo 8 caracteres)</label>
+<input id=rg-c name=clave type=password minlength=8 placeholder="••••••••" autocomplete=new-password required>
+<button>Crear cuenta</button>
+<div class=pie>¿Ya tienes cuenta? <a href=/login>Entrar</a> · <a href=/precios>Ver precios</a></div>
+</form></body></html>`;
+
 // ---------- vista tablero ----------
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }); // UTC+4: no cambiar de día a las 04:00
 // responsables: campo propio de Cuartel (Asana no tiene multi-asignación en plan gratis); JSON en el espejo
@@ -410,7 +449,7 @@ ${usuario ? `<p class=pista>Estás entrando como <b>${escHtml(usuario)}</b> — 
 <label for=lg-c>Clave</label>
 <input id=lg-c name=clave type=password placeholder="••••••" autocomplete=current-password required>
 <button>Entrar</button>
-<div class=pie>¿Nuevo? <a href=/precios>Ver precios</a> · ¿Sin acceso? <a href=mailto:cristian@solvex.works>Pídeselo a Cristian</a></div>
+<div class=pie>¿Nuevo? <a href=/registro>Crea tu cuenta</a> · <a href=/precios>Ver precios</a> · ¿Sin acceso? <a href=mailto:cristian@solvex.works>Pídeselo a Cristian</a></div>
 </form></body></html>`;
 
 const paginaPrecios = () => { const y = new Date().getFullYear(); return `<!doctype html><html lang="es"><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
@@ -438,14 +477,14 @@ a.volver{color:#3f6ae0;text-decoration:none}
 </style></head><body><div class=wrap>
 <a class=logo href="/">⚓ Cuartel</a>
 <h1>Precios</h1>
-<p class=lead>La matriz que convierte tu caos de Asana en filas y columnas claras. Sin instalación: entras con usuario y clave.</p>
+<p class=lead>La matriz que convierte tu caos de Asana en filas y columnas claras. Sin instalación: te creas tu cuenta y entras.</p>
 <div class=planes>
 <div class=plan><h3>Solo</h3><div class=precio>0&nbsp;€</div><span style="color:#666a72;font-size:12.5px">para probar</span>
 <ul><li>✔ 1 usuario</li><li>✔ Lista, tablero y calendario</li><li>✔ Sincronización con Asana</li></ul>
-<a class="cta sec" href=/login>Entrar</a></div>
+<a class="cta sec" href=/login>Entrar</a> <a class="cta sec" style="margin-top:8px" href=/registro>Crear cuenta</a></div>
 <div class="plan destacado"><span class=etq>recomendado</span><h3>Pro</h3><div class=precio>9&nbsp;<small>€/mes</small></div><span style="color:#666a72;font-size:12.5px">por usuario</span>
 <ul><li>✔ Todo lo de Solo</li><li>✔ Avisos de vencidos y fecha rápida</li><li>✔ Formularios para recibir trabajo</li><li>✔ Atajos y tablero Kanban</li></ul>
-<a class=cta href=/login>Empezar</a></div>
+<a class=cta href=/registro>Empezar</a></div>
 <div class=plan><h3>Equipo</h3><div class=precio>19&nbsp;<small>€/mes</small></div><span style="color:#666a72;font-size:12.5px">hasta 5 usuarios</span>
 <ul><li>✔ Todo lo de Pro</li><li>✔ Vistas compartidas y responsables</li><li>✔ Soporte prioritario</li></ul>
 <a class="cta sec" href=/login>Hablar</a></div>
@@ -479,6 +518,26 @@ const server = await import('node:http').then(({ createServer }) => createServer
 
     // precios: página pública, visible sin sesión
     if (p === '/precios' && req.method === 'GET') return send(res, 200, paginaPrecios(), 'text/html; charset=utf-8');
+
+    // registro de usuarios random: página pública, crea usuario limitada al momento
+    if (p === '/registro' && req.method === 'GET') return send(res, 200, paginaRegistro(null, {}), 'text/html; charset=utf-8');
+    if (p === '/registro' && req.method === 'POST') {
+      if (limitado('registro:' + ipDe(req), 5, 10 * 60e3)) return send(res, 429, paginaRegistro('Demasiados registros desde esta dirección. Espera 10 minutos.'), 'text/html; charset=utf-8');
+      const c = await cuerpo(req);
+      const nombre = String(c.nombre || '').trim().slice(0, 60);
+      const usuario = String(c.usuario || '').trim().toLowerCase();
+      const clave = String(c.clave || '');
+      const err = (!nombre ? 'Falta el nombre.'
+        : !idUsuarioValido(usuario) ? 'El usuario debe tener 2-24 caracteres: minúsculas, números, . _ -'
+        : userPorId(usuario) ? 'Ya existe ese usuario. Prueba con otro o entra con esa.'
+        : clave.length < 8 ? 'La clave debe tener al menos 8 caracteres.'
+        : null);
+      if (err) return send(res, 400, paginaRegistro(err, { nombre, usuario }), 'text/html; charset=utf-8');
+      USERS.push({ id: usuario, nombre, clave, vista: 'limitada', asana: [nombre], proyectos: [] });
+      guardarUsuarios();
+      const exp = Date.now() + 30 * 864e5;
+      return send(res, 302, '', 'text/plain', { 'Set-Cookie': `matriz=${firm(usuario, exp)}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`, Location: '/' });
+    }
 
     // assets de la PWA SIN auth: el navegador los pide sin cookie y un 302 a /login rompía instalación y avisos
     if (req.method === 'GET' && /^\/(manifest\.webmanifest|sw\.js|icon-\d+\.png)$/.test(p)) {
