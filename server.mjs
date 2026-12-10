@@ -493,7 +493,7 @@ a{color:#3f6ae0;text-decoration:none}a:hover{text-decoration:underline}
 </style></head><body>
 <form method=post action=/login class=card>
 <div class=logo>⚓ Enfoque</div>
-<p class=sub>Tu matriz de tareas: Asana en filas y columnas, sincronizada en segundos.</p>
+<p class=sub>Tu panel de prioridades: Asana en filas y columnas, sincronizado en segundos.</p>
 ${err ? `<p class=err>${err === true ? 'Usuario o clave incorrectos. Pruébalo de nuevo.' : escHtml(err)}</p>` : ''}
 ${usuario ? `<p class=pista>Estás entrando como <b>${escHtml(usuario)}</b> — si la clave no te vale, revisa mayúsculas y espacios, o pídesela de nuevo a Cristian.</p>` : '<p class=pista>¿Es tu primera vez? Entra con el usuario y la clave que te dio Cristian. Si no los tienes, pídelos antes de seguir.</p>'}
 <label for=lg-u>Usuario</label>
@@ -529,7 +529,7 @@ a.volver{color:#3f6ae0;text-decoration:none}
 </style></head><body><div class=wrap>
 <a class=logo href="/">⚓ Enfoque</a>
 <h1>Precios</h1>
-<p class=lead>La matriz que convierte tu caos de Asana en filas y columnas claras. Sin instalación: te creas tu cuenta y entras.</p>
+<p class=lead>Enfoque: el panel que convierte tu caos de Asana en prioridades claras. Sin instalación: te creas tu cuenta y entras.</p>
 <div class=planes>
 <div class=plan><h3>Solo</h3><div class=precio>0&nbsp;€</div><span style="color:#666a72;font-size:12.5px">para probar</span>
 <ul><li>✔ 1 usuario</li><li>✔ Lista, tablero y calendario</li><li>✔ Sincronización con Asana</li></ul>
