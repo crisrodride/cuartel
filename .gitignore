@@ -8,3 +8,4 @@ data/matriz-antes-*.db
 data/supervisor.pid
 data/usuarios.json
 data/.erick_clave_nueva.txt
+data/backups/
