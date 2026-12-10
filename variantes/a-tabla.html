@@ -255,11 +255,21 @@
   .u-item:hover { background: var(--sup2); }
   .u-item .k { margin-left: auto; font-size: 11px; color: var(--mut); }
   .u-item.peligro { color: var(--venc); }
+  .u-item .badge { margin-left: auto; background: var(--pri); color: #fff; border-radius: 999px; font-size: 10.5px; font-weight: 700; padding: 1px 7px; }
+  /* bandeja de avisos (lo que te toca: vencidas, decisiones pendientes, tareas bloqueadas) */
+  .bz-fila { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 9px 8px; border: 0; background: none; border-radius: 8px; font: inherit; font-size: 13px; color: var(--tx); cursor: pointer; }
+  .bz-fila:hover { background: var(--sup2); }
+  .bz-fila .ic-av { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font-size: 15px; background: var(--sup2); }
+  .bz-fila .txt { flex: 1; min-width: 0; }
+  .bz-fila .txt b { display: block; font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bz-fila .txt small { display: block; font-size: 11.5px; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bz-vacio { padding: 26px 16px; text-align: center; color: var(--mut); font-size: 13px; }
+  .bz-cnt { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); padding: 4px 8px 6px; }
   /* modal de ajustes */
   #cfg-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 52; }
   #cfg-fondo.on { opacity: 1; pointer-events: auto; }
-  #cfg, #atajos, #equipo { position: fixed; top: 8vh; left: 50%; transform: translate(-50%, -8px) scale(.98); width: min(480px, 94vw); max-height: 84vh; overflow: auto; background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 18px 48px rgba(15,23,42,.22); z-index: 53; opacity: 0; pointer-events: none; transition: .15s; }
-  #cfg.on, #atajos.on, #equipo.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); }
+  #cfg, #atajos, #equipo, #buzon { position: fixed; top: 8vh; left: 50%; transform: translate(-50%, -8px) scale(.98); width: min(480px, 94vw); max-height: 84vh; overflow: auto; background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 18px 48px rgba(15,23,42,.22); z-index: 53; opacity: 0; pointer-events: none; transition: .15s; }
+  #cfg.on, #atajos.on, #equipo.on, #buzon.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); }
   .kcap { font-size: 11px; color: var(--mut); border: 1px solid var(--borde); border-radius: 6px; padding: 2px 7px; background: var(--sup2); white-space: nowrap; }
   .cfg-cab { display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--borde); position: sticky; top: 0; background: var(--sup); }
   .cfg-cab h2 { font-size: 15px; font-weight: 700; margin: 0; flex: 1; }
@@ -353,6 +363,7 @@
     <span class="u-wrap"><button class="u-av" id="u-av" onclick="toggleUsuario(event)" title="Tu cuenta y ajustes">—</button>
       <div class="u-menu" id="u-menu">
         <div class="u-cab"><b id="u-nombre">—</b><span id="u-rol">—</span><small id="u-plan" style="display:none"></small><small id="u-alcance">—</small></div>
+        <button class="u-item" id="u-buzon" onclick="cerrarMenuU(); abrirBuzon()" style="display:none">🔔 Avisos <span class="badge" id="u-badge" style="display:none">0</span></button>
         <button class="u-item" onclick="cerrarMenuU(); abrirCfg()">⚙︎ Ajustes <span class="k">tema, vista, avisos</span></button>
         <button class="u-item" id="u-equipo" onclick="cerrarMenuU(); abrirEquipo()" style="display:none">👥 Equipo <span class="k">gestiona usuarios</span></button>
         <button class="u-item" onclick="cerrarMenuU(); cambiarTema()">◐ Cambiar tema <span class="k" id="u-tema">—</span></button>
@@ -387,6 +398,7 @@
 <div id="cfg"></div>
 <div id="atajos"></div>
 <div id="equipo"></div>
+<div id="buzon"></div>
 <script src="/variante/comun.js"></script>
 <script>
 let B = null;
@@ -538,7 +550,7 @@ function barra() {
   const FCHIPS = [['todas', 'Todas'], ['vencidas', 'Vencidas'], ['hoy', 'Hoy'], ['semana', '7 días']];
   $('#barra').innerHTML = `
     ${TOG_VISTA()}
-    <input type="search" placeholder="Buscar tareas…" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
+    <input type="search" placeholder="Buscar tareas…  (tecla /)" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
     <div class="chips">${FCHIPS.map(([k, n]) => `<button class="chip-f ${ST.filtro === k ? 'on' : ''}" onclick="ST.filtro='${k}';guardar();pintar()">${n}</button>`).join('')}</div>
     ${ST.modo === 'lista' ? `<select onchange="ST.agrupar=this.value;guardar();pintarTabla()" title="Agrupar por">${opts.map(([k, n]) => `<option value="${k}" ${ST.agrupar === k ? 'selected' : ''}>Agrupar: ${n}</option>`).join('')}</select>` : ''}
     ${ST.vista === 'todas' ? `<label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>` : ''}`;
@@ -756,9 +768,24 @@ function pintarTabla() {
   } else {
     let lista = ST.vista === 'mis' || ST.soloMias ? B.tareas.filter((t) => t.mia ?? t.asignado === B.usuario) : B.tareas;
     lista = filtra(lista);
-    html = CAB + (lista.length ? grupos(lista).map(([k, ts]) => k === '' ? ts.map(fila).join('') : bloqueGrupo(k, k.replace(/^\d\|/, ''), ts, k.startsWith('0|') ? 'venc' : '')).join('') : (B.tareas.length === 0 && !ST.q.trim() && !ST.soloMias ? onboardingHtml() : '<div class="vacio-txt" style="padding:20px">Nada por aquí.</div>'));
+    html = CAB + (lista.length ? grupos(lista).map(([k, ts]) => k === '' ? ts.map(fila).join('') : bloqueGrupo(k, k.replace(/^\d\|/, ''), ts, k.startsWith('0|') ? 'venc' : '')).join('') : (B.tareas.length === 0 && !ST.q.trim() && !ST.soloMias ? onboardingHtml() : vacioFiltroHtml()));
   }
   $('#tabla').innerHTML = html;
+}
+// filtro o búsqueda sin resultados: decir qué se está filtrando y cómo quitarlo (Asana lo hace; antes salía un «Nada por aquí» mudo)
+function vacioFiltroHtml() {
+  const q = ST.q.trim();
+  const FCH = { vencidas: 'vencidas', hoy: 'que vencen hoy', semana: 'de los próximos 7 días' };
+  const parts = [];
+  if (q) parts.push(`nada coincide con «${q}»`);
+  if (ST.filtro !== 'todas') parts.push(FCH[ST.filtro] || 'sin tareas');
+  if (ST.soloMias && ST.vista !== 'mis') parts.push('solo las tuyas');
+  return `<div style="padding:34px 20px;text-align:center">
+    <div style="font-size:26px">🔍</div>
+    <b style="font-size:15px">${parts.length ? 'Sin resultados: ' + parts.join(' · ') : 'Nada por aquí'}</b>
+    <p style="color:var(--mut);max-width:420px;margin:8px auto 14px">Prueba a quitar filtros o cambiar la búsqueda.</p>
+    <button class="bt" onclick="ST.q='';ST.filtro='todas';guardar();pintar()">Limpiar filtros</button>
+  </div>`;
 }
 // onboarding: primer uso, sin ninguna tarea abierta — texto distinto para quien no puede crear (solo el admin tiene token de Asana)
 function onboardingHtml() {
@@ -811,7 +838,7 @@ function copiarForm(slug) {
 function pintar() {
   $('#estado').textContent = (B.modo === 'demo' ? 'DEMO · ' : '') + 'Asana ' + haceCuanto(B.synced_at);
   const bn = $('#btn-nueva'); if (bn) bn.style.display = B.usuario && B.usuario.admin ? '' : 'none';
-  pestanas(); barra(); pintarTabla();
+  pestanas(); barra(); pintarTabla(); pintaBadge();
 }
 async function hecha(gid, el) {
   el.classList.add('hecha');
@@ -836,7 +863,7 @@ async function abrirFicha(gid) {
   FICHA = gid; $('#fondo-ficha').classList.add('on'); $('#ficha').classList.add('on');
   await pintarFicha();
 }
-function cerrarFicha() { FICHA = null; $('#fondo-ficha').classList.remove('on'); $('#ficha').classList.remove('on'); }
+function cerrarFicha() { FICHA = null; $('#fondo-ficha').classList.remove('on'); $('#ficha').classList.remove('on'); if (location.hash.startsWith('#tarea/')) history.replaceState(null, '', location.pathname + location.search); }
 async function pintarFicha() {
   if (!FICHA) return;
   const d = await api(`/api/tarea/${FICHA}/detalle`);
@@ -856,7 +883,7 @@ async function pintarFicha() {
         <div class="f-migas">${chipProy(t.proyecto)}<span class="flecha">›</span><span>${esc(t.seccion || 'sin sección')}</span></div>
         <h2 id="f-titulo" contenteditable="true" spellcheck="false" title="Clic para renombrar · Enter guarda" onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur(); }" onpaste="event.preventDefault(); document.execCommand('insertText', false, event.clipboardData.getData('text'))">${esc(t.nombre)}</h2>
       </div>
-      <div class="f-tools"><button class="ic" onclick="duplicarFicha()" title="Duplicar en el mismo proyecto y sección">⧉</button><a class="ic" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a><button class="ic" onclick="cerrarFicha()" title="Cerrar (Esc)">✕</button></div>
+      <div class="f-tools"><button class="ic" onclick="copiarEnlaceFicha()" title="Copiar enlace directo a esta ficha">🔗</button><button class="ic" onclick="duplicarFicha()" title="Duplicar en el mismo proyecto y sección">⧉</button><a class="ic" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a><button class="ic" onclick="cerrarFicha()" title="Cerrar (Esc)">✕</button></div>
     </div>
     ${t.completed
       ? `<div class="f-seg"><button class="on" style="background:var(--ok);border-color:var(--ok)">✓ Completada</button></div>`
@@ -918,6 +945,11 @@ async function duplicarFicha() {
     toast('Duplicada: ' + FICHA_T.nombre + ' (copia)');
     await cargar(); abrirFicha(r.gid);
   } catch (e) { toast('Error: ' + e.message); }
+}
+function copiarEnlaceFicha() {
+  if (!FICHA) return;
+  const u = location.origin + '/#tarea/' + FICHA;
+  (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Enlace copiado — ábrelo en otro dispositivo o compártelo')).catch(() => prompt('Copia el enlace:', u));
 }
 async function cambiaFecha(v) {
   try { await api(`/api/tarea/${FICHA}/fecha`, { method: 'POST', body: JSON.stringify({ due: v }) }); toast(v ? 'Fecha: ' + v : 'Fecha quitada'); await cargar(); if (FICHA) await pintarFicha(); }
@@ -1039,6 +1071,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#cfg')?.classList.contains('on')) { cerrarCfg(); return; }
   if (e.key === 'Escape' && $('#atajos')?.classList.contains('on')) { cerrarAtajos(); return; }
   if (e.key === 'Escape' && $('#equipo')?.classList.contains('on')) { cerrarEquipo(); return; }
+  if (e.key === 'Escape' && $('#buzon')?.classList.contains('on')) { cerrarBuzon(); return; }
   if (e.key === 'Escape' && $('#plant-menu')?.classList.contains('on')) { $('#plant-menu').classList.remove('on'); return; }
   if (e.key === 'Escape' && $('#modal')?.classList.contains('on')) { cerrarNueva(); return; }
   if (e.key === 'Escape' && FICHA) { cerrarFicha(); return; }
@@ -1052,6 +1085,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '/') { const s = $('#barra input[type=search]'); if (s) { e.preventDefault(); s.focus(); s.select(); } return; }
   if (e.key === 's') { e.preventDefault(); sincronizarAhora().then(cargar).catch((err) => toast('Sync falló: ' + err.message)); return; }
   if (e.key === 'n') { e.preventDefault(); abrirNueva(); return; }
+  if (e.key === 'a') { e.preventDefault(); abrirBuzon(); return; }
   if (e.key === 't' && MODO_TAB.includes(ST.vista)) { e.preventDefault(); setModo(ST.modo === 'tablero' ? 'lista' : 'tablero'); return; }
   if (e.key === 'j' || e.key === 'k') { e.preventDefault(); moverSel(e.key === 'j' ? 1 : -1); return; }
   if (e.key === 'Enter') { const s = $('.fila.sel'); if (s) abrirFicha(s.dataset.gid); }
@@ -1122,8 +1156,38 @@ function setDens() {
   if (ST.dens === 'compacta') document.body.dataset.dens = 'compacta'; else delete document.body.dataset.dens;
   abrirCfg();
 }
+// ---- bandeja de avisos: lo que requiere tu atención, calculado en el cliente (sin backend nuevo) ----
+function avisosDe(B) {
+  if (!B) return [];
+  const hoy = hoyISO(); const semana = new Date(Date.now() + 7 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
+  const mias = (t) => t.mia ?? t.asignado === B.usuario;
+  const vivas = (B.tareas || []); // /api/board solo devuelve abiertas (completed=0)
+  const out = [];
+  for (const t of vivas) {
+    if (t.due && t.due < hoy) out.push({ tipo: 'vencida', gid: t.gid, icono: '⏰', titulo: t.nombre, detalle: `Vencía el ${t.due} · ${t.proyecto || 'sin proyecto'}` });
+    else if (t.due === hoy) out.push({ tipo: 'hoy', gid: t.gid, icono: '📌', titulo: t.nombre, detalle: `Vence hoy · ${t.proyecto || 'sin proyecto'}` });
+    else if (t.due && t.due <= semana && mias(t)) out.push({ tipo: 'semana', gid: t.gid, icono: '🗓️', titulo: t.nombre, detalle: `Vence el ${t.due} · ${t.proyecto || 'sin proyecto'}` });
+    if (t.bloqueada && mias(t)) out.push({ tipo: 'bloqueada', gid: t.gid, icono: '🔒', titulo: t.nombre, detalle: 'Bloqueada por otra tarea sin terminar' });
+  }
+  const orden = { vencida: 0, hoy: 1, semana: 2, bloqueada: 3 };
+  return out.sort((a, b) => orden[a.tipo] - orden[b.tipo]).slice(0, 30);
+}
+function abrirBuzon() {
+  const avisos = avisosDe(B);
+  $('#buzon').innerHTML = `
+    <div class="cfg-cab"><h2>Avisos <span style="font-weight:500;color:var(--mut);font-size:12px">${avisos.length ? avisos.length + ' cosas pendientes' : ''}</span></h2><button class="ic" onclick="cerrarBuzon()" title="Cerrar">✕</button></div>
+    <div class="cfg-sec">${avisos.length ? avisos.map((a) => `<button class="bz-fila" onclick="cerrarBuzon(); abrirFicha('${a.gid}')"><span class="ic-av">${a.icono}</span><span class="txt"><b>${esc(a.titulo)}</b><small>${esc(a.detalle)}</small></span></button>`).join('') : '<div class="bz-vacio">Nada pendiente 🎉<br><small>Te avisaré aquí cuando algo venza, te bloquee o toque decidir.</small></div>'}</div>`;
+  $('#cfg-fondo').classList.add('on'); $('#buzon').classList.add('on');
+}
+function cerrarBuzon() { $('#cfg-fondo').classList.remove('on'); $('#buzon').classList.remove('on'); }
+function pintaBadge() {
+  const b = $('#u-badge'); if (!b) return;
+  const n = avisosDe(B).length;
+  b.textContent = n > 9 ? '9+' : String(n); b.style.display = n ? '' : 'none';
+  const item = $('#u-buzon'); if (item) item.style.display = '';
+}
 function abrirAtajos() {
-  const ATAJOS = [['/', 'Buscar'], ['j / k', 'Bajar / subir por la lista'], ['Enter', 'Abrir ficha de la fila marcada'], ['s', 'Sincronizar con Asana'], ['n', 'Nueva tarea'], ['t', 'Alternar lista / tablero'], ['Ctrl/⌘ + Enter', 'Enviar comentario'], ['Esc', 'Cerrar ficha, modal o menú']];
+  const ATAJOS = [['/', 'Buscar'], ['j / k', 'Bajar / subir por la lista'], ['Enter', 'Abrir ficha de la fila marcada'], ['s', 'Sincronizar con Asana'], ['n', 'Nueva tarea'], ['a', 'Abrir avisos'], ['t', 'Alternar lista / tablero'], ['Ctrl/⌘ + Enter', 'Enviar comentario'], ['Esc', 'Cerrar ficha, modal o menú']];
   $('#atajos').innerHTML = `
     <div class="cfg-cab"><h2>Atajos de teclado</h2><button class="ic" onclick="cerrarAtajos()" title="Cerrar">✕</button></div>
     <div class="cfg-sec">${ATAJOS.map(([k, v]) => `<div class="cfg-fila"><div class="desc">${v}</div><span class="kcap">${k}</span></div>`).join('')}</div>`;
@@ -1147,7 +1211,7 @@ function abrirEquipo() {
   pintaEquipo();
 }
 function cerrarEquipo() { $('#cfg-fondo').classList.remove('on'); $('#equipo').classList.remove('on'); }
-function cerrarTodo() { cerrarCfg(); cerrarAtajos(); cerrarEquipo(); }
+function cerrarTodo() { cerrarCfg(); cerrarAtajos(); cerrarEquipo(); cerrarBuzon(); }
 async function pintaEquipo() {
   const caja = $('#eq-lista');
   if (!caja) return;
@@ -1255,7 +1319,11 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
     }
   } catch { /* el panel se pinta igual; el modal solo es un empujón */ }
 })();
-cargar().catch((e) => toast('No carga: ' + e.message));
+cargar().catch((e) => toast('No carga: ' + e.message)).then(() => {
+  // enlace directo a una ficha (#tarea/<gid>): la abre al terminar de cargar el board
+  const m = location.hash.match(/^#tarea\/([\w:.-]+)$/);
+  if (m && B && B.tareas.some((t) => t.gid === m[1])) abrirFicha(m[1]);
+});
 setInterval(() => { if (document.visibilityState === 'visible') cargar().catch(() => {}); }, 60000);
 </script>
 </body>
