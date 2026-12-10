@@ -108,6 +108,29 @@ El panel mira a internet (`matriz.solvex.works`), así que:
 - **Copia diaria del espejo**: `scripts/backup-db.mjs` hace checkpoint del WAL, copia a `data/backups/matriz-AAAA-MM-DD.db` y deja 7. La BD guarda lo que Asana NO tiene (dependencias, responsables, decisiones, objetivos, formularios, intake). Cron del host:
   `30 4 * * * docker exec openclaw-piloto node /workspace/constructor/proyectos/matriz/scripts/backup-db.mjs >> /tmp/matriz-backup.log 2>&1`
 
+## Stripe: cobrar de verdad (10-dic)
+Checkout de Stripe (modo suscripción, EUR) para los planes **Pro 9 €/mes** y **Equipo 19 €/mes**:
+`GET /stripe/checkout?plan=pro|equipo` crea la sesión y redirige; el webhook `POST /webhook/stripe`
+verifica la firma HMAC sobre el cuerpo EXACTO y guarda el plan en el usuario; `/stripe/ok` revalida
+la sesión contra la API de Stripe (nunca por palabra del navegador). `customer.subscription.deleted`
+baja a «solo». Claves en `data/stripe.json` `{secret, webhook}` (o env `STRIPE_SECRET_KEY` /
+`STRIPE_WEBHOOK_SECRET`) — **sin ese fichero el checkout responde 503**. El webhook tiene que estar
+registrado en Stripe apuntando a `https://matriz.solvex.works/webhook/stripe`.
+
+## Registro público y administración de usuarios (10-dic)
+- `/registro` crea cuentas nuevas al momento (vista `limitada`); `/precios` es pública y los CTA
+  cambian según `stripeActivo()`.
+- El admin ya no edita `data/usuarios.json` a mano: `GET/POST /api/usuarios`,
+  `PATCH/DELETE /api/usuario/:id` (proyectos, vista, plan) y `POST /api/usuario/:id/clave`.
+  Solo-admin, con rate limit de creación. La UI de gestión (modal) falta: los endpoints están.
+
+## UX de primer uso (10-dic)
+- Primera visita de un admin sin tareas: se abre el modal «Nueva tarea» (el paso más corto a valor).
+- El usuario limitado recibe un onboarding distinto («pide proyectos a Cristian» + botón
+  sincronizar), porque no puede crear tareas (el token de Asana es del admin).
+- «?» abre la lista de atajos de teclado; los avisos push se auto-suscriben si el navegador ya
+  concedió permiso (el prompt nativo solo se muestra una vez).
+
 ## Qué falta
 **Los pendientes vivos están en el vault**: `/workspace/buzon/enviado/2026-12-04-2245-constructor-pendientes-matriz.md`
 (vista y funciones → Claude Code desde el vault; infraestructura → Constructor). Brief completo
