@@ -202,6 +202,19 @@
   .chip-f { border: 1px solid var(--borde); background: var(--sup); color: var(--mut); font-size: 12px; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
   .chip-f:hover { border-color: var(--pri); color: var(--pri); }
   .chip-f.on { background: var(--pri); border-color: var(--pri); color: #fff; }
+  /* filtros de la búsqueda estilo Asana: responsable / estado / fecha / proyecto */
+  .chip-f.act { border-color: var(--acento); color: var(--acento); font-weight: 650; }
+  .filt-env { position: relative; display: inline-flex; }
+  .filt-pop { display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 70; width: 330px; max-width: 92vw; background: var(--sup); border: 1px solid var(--borde); border-radius: 12px; box-shadow: 0 14px 40px rgba(15,23,42,.22); padding: 12px; }
+  .filt-pop.on { display: block; }
+  .filt-pop h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); font-weight: 700; }
+  .filt-pop .fp-row { margin-bottom: 12px; }
+  .filt-pop .fp-row:last-of-type { margin-bottom: 8px; }
+  .filt-pop input[type=text], .filt-pop input[type=date], .filt-pop select { width: 100%; height: 32px; border: 1px solid var(--borde); background: var(--sup2); border-radius: 8px; padding: 0 9px; color: var(--tx); font: inherit; font-size: 13px; box-sizing: border-box; }
+  .filt-pop .fp-dias { display: flex; gap: 6px; margin-top: 6px; }
+  .filt-pop .fp-dias button { flex: 1; border: 1px solid var(--borde); background: var(--sup); color: var(--mut); font: inherit; font-size: 11px; padding: 4px 0; border-radius: 999px; cursor: pointer; }
+  .filt-pop .fp-dias button:hover { border-color: var(--acento); color: var(--acento); }
+  .filt-pop .fp-foot { display: flex; gap: 6px; justify-content: flex-end; border-top: 1px solid var(--blando); padding-top: 10px; }
   .f-cab h2 { font-size: 18px; font-weight: 700; line-height: 1.32; letter-spacing: -.015em; margin: 0; word-break: break-word; }
   .f-sec { padding: 14px 16px; border-bottom: 1px solid var(--borde); }
   .f-sec h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); margin: 0 0 9px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
@@ -427,6 +440,65 @@ const FILTRO_OK = (t) => {
   if (ST.filtro === 'semana') return !!t.due && t.due >= h && t.due <= new Date(Date.now() + 7 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
   return true;
 };
+// ---- búsqueda de verdad (estilo Asana): texto + responsable + estado + fecha + proyecto ----
+const FILT = Object.assign({ resp: '', est: '', ini: '', fin: '', proy: '' }, ST.filt || {});
+const FILT_TXT = { resp: 'Responsable', est: 'Estado', ini: 'Desde', fin: 'Hasta', proy: 'Proyecto' };
+const guardarFilt = () => { ST.filt = { ...FILT }; guardar(); };
+const hayFiltros = () => Object.values(FILT).some(Boolean);
+const parseRespT = (t) => { try { const a = JSON.parse(t.responsables || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+const textoBuscable = (t) => [t.nombre, t.proyecto || '', t.asignado || '', ...(t.estado ? [t.estado] : []), ...parseRespT(t)].join(' ').toLowerCase();
+const coincideQ = (t, q) => !q || textoBuscable(t).includes(q);
+// fecha: rango [ini, fin]. «sin» = tareas sin fecha; una tarea sin due solo cuaja en ese valor.
+const coincideFecha = (t) => {
+  const ini = FILT.ini, fin = FILT.fin;
+  if (!ini && !fin) return true;
+  const d = t.due || '';
+  return (!ini || (ini === 'sin' ? !d : !!d && d >= ini)) && (!fin || (fin === 'sin' ? !d : !!d && d <= fin));
+};
+const coincideFiltros = (t) => {
+  if (FILT.resp) {
+    const q = FILT.resp.toLowerCase();
+    const nombres = [t.asignado || '', ...parseRespT(t)];
+    if (!nombres.some((n) => n.toLowerCase().includes(q))) return false;
+  }
+  if (FILT.est && (t.estado || 'Sin empezar') !== FILT.est) return false;
+  if (FILT.proy && !(t.proyecto || '').toLowerCase().includes(FILT.proy.toLowerCase())) return false;
+  return coincideFecha(t);
+};
+// la búsqueda y los filtros se aplican igual en lista, tablero, calendario y timeline
+const coincideTodo = (t, q) => coincideQ(t, q) && coincideFiltros(t);
+const FILT_RESUMEN = () => FILTROS_ACT().map(([k, v]) => FILT_TXT[k] + ': ' + (v === 'sin' ? 'sin fecha' : v)).join(' · ');
+const FILTROS_ACT = () => Object.entries(FILT).filter(([, v]) => v);
+function pintaChipFiltros() { const b = $('#btn-filtros'); if (!b) return; b.classList.toggle('act', hayFiltros()); b.textContent = 'Filtros' + (hayFiltros() ? ' •' : '') + ' ▾'; }
+// panel de filtros (estilo Asana): responsable, estado, fecha y proyecto
+function pintaFiltrosPop() {
+  const pop = $('#filt-pop');
+  if (!pop) return;
+  const resps = [...new Set([...(B.responsables || []), ...B.tareas.flatMap((t) => [t.asignado, ...parseRespT(t)])].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const proy = [...new Set(B.tareas.map((t) => t.proyecto).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const opt = (v) => `<option value="${esc(v)}">${esc(v)}</option>`;
+  pop.innerHTML = `
+    <div class="fp-row"><h4>Responsable</h4><input type="text" value="${esc(FILT.resp)}" list="fp-resp-list" placeholder="Cualquiera" oninput="FILT.resp=this.value.trim();guardarFilt();pintarTabla();pintaChipFiltros()"><datalist id="fp-resp-list">${resps.map(opt).join('')}</datalist></div>
+    <div class="fp-row"><h4>Estado</h4><select onchange="FILT.est=this.value;guardarFilt();pintarTabla();pintaChipFiltros()"><option value="">Cualquiera</option>${['Sin empezar', 'En proceso', 'En espera', 'En revisión'].map((e) => `<option value="${e}"${FILT.est === e ? ' selected' : ''}>${e}</option>`).join('')}</select></div>
+    <div class="fp-row"><h4>Fecha</h4>
+      <div style="display:flex;gap:6px"><input type="date" title="Desde" value="${FILT.ini === 'sin' ? '' : FILT.ini}" onchange="FILT.ini=this.value;guardarFilt();pintarTabla();pintaChipFiltros()"><input type="date" title="Hasta" value="${FILT.fin === 'sin' ? '' : FILT.fin}" onchange="FILT.fin=this.value;guardarFilt();pintarTabla();pintaChipFiltros()"></div>
+      <div class="fp-dias"><button onclick="FILT.ini=FILT.fin='';guardarFilt();pintaFiltrosPop();pintarTabla();pintaChipFiltros()">Quitar fecha</button><button onclick="FILT.ini=FILT.fin='sin';guardarFilt();pintaFiltrosPop();pintarTabla();pintaChipFiltros()">Sin fecha</button></div>
+    </div>
+    <div class="fp-row"><h4>Proyecto</h4><input type="text" value="${esc(FILT.proy)}" list="fp-proy-list" placeholder="Cualquiera" oninput="FILT.proy=this.value.trim();guardarFilt();pintarTabla();pintaChipFiltros()"><datalist id="fp-proy-list">${proy.map(opt).join('')}</datalist></div>
+    <div class="fp-foot"><button class="bt" onclick="cerrarFiltros()">Cerrar</button><button class="bt pri" onclick="limpiarFiltros()">Limpiar todo</button></div>`;
+}
+function toggleFiltros(ev) {
+  ev.stopPropagation();
+  const pop = $('#filt-pop');
+  if (!pop) return;
+  if (pop.classList.contains('on')) { cerrarFiltros(); return; }
+  pintaFiltrosPop();
+  pop.classList.add('on');
+}
+function cerrarFiltros() { const p = $('#filt-pop'); if (p) p.classList.remove('on'); }
+function limpiarFiltros() { for (const k of Object.keys(FILT)) FILT[k] = ''; guardarFilt(); pintaFiltrosPop(); pintarTabla(); pintaChipFiltros(); }
+// clic fuera del panel cierra, como en Asana
+document.addEventListener('click', (e) => { const p = $('#filt-pop'); if (p?.classList.contains('on') && !e.target.closest('.filt-env')) cerrarFiltros(); });
 const guardar = () => localStorage.setItem('enfoque-a', JSON.stringify(ST));
 
 async function cargar() { B = await api('/api/board'); if ($('#quien')) $('#quien').textContent = B.quien ? '· ' + B.quien : ''; pintar(); pintaUsuario(); if (B.usuario && B.usuario.admin) cargarPlantillas(); }
@@ -544,16 +616,18 @@ function pestanas() {
 }
 
 const TOG_VISTA = () => MODO_TAB.includes(ST.vista) ? `<span class="vto"><button class="vbt ${ST.modo === 'lista' ? 'on' : ''}" onclick="setModo('lista')" title="Ver como lista">☰&#8201;Lista</button><button class="vbt ${ST.modo === 'tablero' ? 'on' : ''}" onclick="setModo('tablero')" title="Ver como tablero de columnas">▦&#8201;Tablero</button></span>` : '';
+const FILT_ENV = () => `<span class="filt-env"><button class="chip-f ${hayFiltros() ? 'act' : ''}" onclick="toggleFiltros(event)" title="Filtrar por responsable, estado, fecha o proyecto">Filtros${hayFiltros() ? ' •' : ''} ▾</button><div class="filt-pop" id="filt-pop"></div></span>`;
 function setModo(m) { ST.modo = m; guardar(); pintar(); }
 
 function barra() {
-  if (ST.vista === 'decide' || ST.vista === 'proyectos') { $('#barra').innerHTML = TOG_VISTA(); return; }
+  if (ST.vista === 'decide' || ST.vista === 'proyectos') { $('#barra').innerHTML = TOG_VISTA() + FILT_ENV(); return; }
   if (ST.vista === 'res' || ST.vista === 'forms' || ST.vista === 'obj') { $('#barra').innerHTML = ''; return; }
   if (ST.vista === 'cal' || ST.vista === 'tl') {
     if (!ST.calMes) ST.calMes = hoyISO().slice(0, 7);
     $('#barra').innerHTML = `
-      <input type="search" placeholder="Buscar tareas…" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
+      <input type="search" placeholder="Buscar…" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
       <div class="cal-nav"><button class="bt" onclick="calMover(-1)" title="Mes anterior">‹</button><span class="mes">${mesLargo()}</span><button class="bt" onclick="calMover(1)" title="Mes siguiente">›</button><button class="bt" onclick="ST.calMes=hoyISO().slice(0,7);guardar();pintarTabla()">Hoy</button></div>
+      ${FILT_ENV()}
       <label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>`;
     return;
   }
@@ -562,8 +636,9 @@ function barra() {
   const FCHIPS = [['todas', 'Todas'], ['vencidas', 'Vencidas'], ['hoy', 'Hoy'], ['semana', '7 días']];
   $('#barra').innerHTML = `
     ${TOG_VISTA()}
-    <input type="search" placeholder="Buscar tareas…  (tecla /)" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
+    <input type="search" placeholder="Buscar… (tecla /)" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
     <div class="chips">${FCHIPS.map(([k, n]) => `<button class="chip-f ${ST.filtro === k ? 'on' : ''}" onclick="ST.filtro='${k}';guardar();pintar()">${n}</button>`).join('')}</div>
+    ${FILT_ENV()}
     ${ST.modo === 'lista' ? `<select onchange="ST.agrupar=this.value;guardar();pintarTabla()" title="Agrupar por">${opts.map(([k, n]) => `<option value="${k}" ${ST.agrupar === k ? 'selected' : ''}>Agrupar: ${n}</option>`).join('')}</select>` : ''}
     ${ST.vista === 'todas' ? `<label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>` : ''}`;
 }
@@ -659,7 +734,7 @@ function pintarCal() {
   let lista = B.tareas.filter((t) => t.due && t.due.slice(0, 7) === ST.calMes);
   if (ST.soloMias) lista = lista.filter((t) => t.mia ?? t.asignado === B.usuario);
   const q = ST.q.trim().toLowerCase();
-  if (q) lista = lista.filter((t) => t.nombre.toLowerCase().includes(q) || (t.proyecto || '').toLowerCase().includes(q));
+  lista = lista.filter((t) => coincideTodo(t, q));
   const porDia = {};
   for (const t of lista) { const d = Number(t.due.slice(8, 10)); (porDia[d] = porDia[d] || []).push(t); }
   const hoyStr = hoyISO();
@@ -687,7 +762,7 @@ function pintarTimeline() {
   const q = ST.q.trim().toLowerCase();
   let lista = B.tareas.filter((t) => t.due && (t.due.slice(0, 7) === ST.calMes || t.due < iniMes));
   if (ST.soloMias) lista = lista.filter((t) => t.mia ?? t.asignado === B.usuario);
-  if (q) lista = lista.filter((t) => t.nombre.toLowerCase().includes(q) || (t.proyecto || '').toLowerCase().includes(q));
+  lista = lista.filter((t) => coincideTodo(t, q));
   lista.sort((a, b) => a.due.localeCompare(b.due));
   const ocultas = lista.length > 200 ? lista.length - 200 : 0;
   lista = lista.slice(0, 200);
@@ -777,7 +852,7 @@ function pintarTablero(filtra) {
 
 function pintarTabla() {
   const q = ST.q.trim().toLowerCase();
-  const filtra = (ts) => ts.filter((t) => (!q || t.nombre.toLowerCase().includes(q) || (t.proyecto || '').toLowerCase().includes(q)) && FILTRO_OK(t));
+  const filtra = (ts) => ts.filter((t) => coincideTodo(t, q) && FILTRO_OK(t));
   if (ST.modo === 'tablero' && MODO_TAB.includes(ST.vista)) { $('#tabla').innerHTML = pintarTablero(filtra) + (ST.vista === 'matriz' ? tiraMatriz(filtra) : ''); return; }
   let html = '';
   if (ST.vista === 'matriz') {
@@ -829,14 +904,16 @@ function vacioFiltroHtml() {
   const parts = [];
   if (q) parts.push(`nada coincide con «${q}»`);
   if (ST.filtro !== 'todas') parts.push(FCH[ST.filtro] || 'sin tareas');
+  if (hayFiltros()) parts.push(FILT_RESUMEN());
   if (ST.soloMias && ST.vista !== 'mis') parts.push('solo las tuyas');
   return `<div style="padding:34px 20px;text-align:center">
     <div style="font-size:26px">🔍</div>
     <b style="font-size:15px">${parts.length ? 'Sin resultados: ' + parts.join(' · ') : 'Nada por aquí'}</b>
     <p style="color:var(--mut);max-width:420px;margin:8px auto 14px">Prueba a quitar filtros o cambiar la búsqueda.</p>
-    <button class="bt" onclick="ST.q='';ST.filtro='todas';guardar();pintar()">Limpiar filtros</button>
+    <button class="bt" onclick="limpiarBusqueda()">Limpiar filtros</button>
   </div>`;
 }
+function limpiarBusqueda() { ST.q = ''; ST.filtro = 'todas'; limpiarFiltros(); guardar(); pintar(); }
 // onboarding: primer uso, sin ninguna tarea abierta — texto distinto para quien no puede crear (solo el admin tiene token de Asana)
 function onboardingHtml() {
   const admin = B && B.usuario && B.usuario.admin;
@@ -888,7 +965,7 @@ function copiarForm(slug) {
 function pintar() {
   $('#estado').textContent = (B.modo === 'demo' ? 'DEMO · ' : '') + 'Asana ' + haceCuanto(B.synced_at);
   const bn = $('#btn-nueva'); if (bn) bn.style.display = B.usuario && B.usuario.admin ? '' : 'none';
-  pestanas(); barra(); pintarTabla(); pintaBadge(); pintaSel();
+  pestanas(); barra(); pintarTabla(); pintaBadge(); pintaSel(); pintaChipFiltros();
 }
 async function hecha(gid, el) {
   el.classList.add('hecha');
@@ -1125,6 +1202,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#plant-menu')?.classList.contains('on')) { $('#plant-menu').classList.remove('on'); return; }
   if (e.key === 'Escape' && $('#modal')?.classList.contains('on')) { cerrarNueva(); return; }
   if (e.key === 'Escape' && FICHA) { cerrarFicha(); return; }
+  if (e.key === 'Escape' && $('#filt-pop')?.classList.contains('on')) { cerrarFiltros(); return; }
   if (e.key === 'Escape' && SEL.size) { limpiarSel(); return; }
   const el = e.target;
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
