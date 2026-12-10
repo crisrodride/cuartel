@@ -389,6 +389,7 @@ body{margin:0;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
 .card{width:min(92vw,360px);background:#fff;border:1px solid #e6e9ed;border-radius:14px;padding:28px 26px;box-shadow:0 1px 2px rgba(15,23,42,.05),0 8px 28px rgba(15,23,42,.08)}
 .logo{display:flex;align-items:center;gap:10px;margin:0 0 2px;font-size:22px;font-weight:700;letter-spacing:-.01em}
 .sub{margin:0 0 18px;color:#666a72;font-size:13.5px}
+.pista{background:#eef3fe;color:#2f4f9e;border-radius:8px;padding:9px 12px;font-size:12.5px;line-height:1.45;margin-bottom:4px}
 label{display:block;font-size:12px;font-weight:600;color:#666a72;margin:12px 0 4px}
 input{width:100%;height:42px;padding:0 12px;border:1px solid #d8dce1;border-radius:9px;background:#fff;font:inherit;box-sizing:border-box}
 input:focus{outline:none;border-color:#3f6ae0;box-shadow:0 0 0 3px rgba(63,106,224,.15)}
@@ -403,6 +404,7 @@ a{color:#3f6ae0;text-decoration:none}a:hover{text-decoration:underline}
 <div class=logo>⚓ Cuartel</div>
 <p class=sub>Tu matriz de tareas: Asana en filas y columnas, sincronizada en segundos.</p>
 ${err ? `<p class=err>${err === true ? 'Usuario o clave incorrectos. Pruébalo de nuevo.' : escHtml(err)}</p>` : ''}
+${usuario ? `<p class=pista>Estás entrando como <b>${escHtml(usuario)}</b> — si la clave no te vale, revisa mayúsculas y espacios, o pídesela de nuevo a Cristian.</p>` : '<p class=pista>¿Es tu primera vez? Entra con el usuario y la clave que te dio Cristian. Si no los tienes, pídelos antes de seguir.</p>'}
 <label for=lg-u>Usuario</label>
 <input id=lg-u name=usuario value="${escHtml(usuario)}" placeholder="carda" autofocus autocapitalize=none autocomplete=username required>
 <label for=lg-c>Clave</label>

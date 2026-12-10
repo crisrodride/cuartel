@@ -250,6 +250,7 @@
   .u-cab { padding: 9px 10px 10px; border-bottom: 1px solid var(--blando); margin-bottom: 5px; }
   .u-cab b { display: block; font-size: 13.5px; }
   .u-cab span { font-size: 11.5px; color: var(--mut); }
+  .u-cab small { display: block; font-size: 11px; color: var(--mut); margin-top: 4px; line-height: 1.35; }
   .u-item { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; padding: 8px 10px; border: 0; background: none; border-radius: 8px; font: inherit; font-size: 13px; color: var(--tx); cursor: pointer; text-decoration: none; }
   .u-item:hover { background: var(--sup2); }
   .u-item .k { margin-left: auto; font-size: 11px; color: var(--mut); }
@@ -337,7 +338,7 @@
     <button class="ic" id="avisos" onclick="activarAvisos()" title="Avisos push en este dispositivo">🔔</button>
     <span class="u-wrap"><button class="u-av" id="u-av" onclick="toggleUsuario(event)" title="Tu cuenta y ajustes">—</button>
       <div class="u-menu" id="u-menu">
-        <div class="u-cab"><b id="u-nombre">—</b><span id="u-rol">—</span></div>
+        <div class="u-cab"><b id="u-nombre">—</b><span id="u-rol">—</span><small id="u-alcance">—</small></div>
         <button class="u-item" onclick="cerrarMenuU(); abrirCfg()">⚙︎ Ajustes <span class="k">tema, vista, avisos</span></button>
         <button class="u-item" onclick="cerrarMenuU(); cambiarTema()">◐ Cambiar tema <span class="k" id="u-tema">—</span></button>
         <button class="u-item" onclick="cerrarMenuU(); abrirAtajos()">⌨️ Atajos de teclado <span class="k">/ j k n t</span></button>
@@ -1048,6 +1049,13 @@ function pintaUsuario() {
   $('#u-rol').textContent = u.admin ? 'Admin · crea y edita' : 'Operativo · decide y comenta';
   const tema = document.documentElement.dataset.tema || (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
   $('#u-tema').textContent = tema === 'oscuro' ? 'a claro' : 'a oscuro';
+  // qué proyectos ve este usuario (solo operativos, para que entiendan el alcance)
+  const alcance = $('#u-alcance');
+  if (alcance) {
+    const proys = [...new Set((B.tareas || []).map((t) => t.proyecto).filter(Boolean))];
+    alcance.textContent = u.admin ? 'Todo el workspace · ' + (proys.length) + ' proyectos'
+      : proys.length ? 'Tú ves: ' + proys.join(', ') : 'Aún no ves tareas — pídele a Cristian que te añada proyectos';
+  }
 }
 function toggleUsuario(ev) {
   ev.stopPropagation();
