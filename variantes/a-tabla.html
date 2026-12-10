@@ -270,6 +270,9 @@
   #cfg-fondo.on { opacity: 1; pointer-events: auto; }
   #cfg, #atajos, #equipo, #buzon { position: fixed; top: 8vh; left: 50%; transform: translate(-50%, -8px) scale(.98); width: min(480px, 94vw); max-height: 84vh; overflow: auto; background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 18px 48px rgba(15,23,42,.22); z-index: 53; opacity: 0; pointer-events: none; transition: .15s; }
   #cfg.on, #atajos.on, #equipo.on, #buzon.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); }
+  /* barra flotante de selección múltiple (asana: «3 seleccionadas · Hechas · Fecha…») */
+  #selbar { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 12px 36px rgba(15,23,42,.24); padding: 8px 10px; z-index: 55; max-width: 94vw; flex-wrap: wrap; }
+  #selbar-n { font-size: 12.5px; font-weight: 650; color: var(--tx); padding: 0 4px; white-space: nowrap; }
   .kcap { font-size: 11px; color: var(--mut); border: 1px solid var(--borde); border-radius: 6px; padding: 2px 7px; background: var(--sup2); white-space: nowrap; }
   .cfg-cab { display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--borde); position: sticky; top: 0; background: var(--sup); }
   .cfg-cab h2 { font-size: 15px; font-weight: 700; margin: 0; flex: 1; }
@@ -399,6 +402,15 @@
 <div id="atajos"></div>
 <div id="equipo"></div>
 <div id="buzon"></div>
+<div id="selbar" style="display:none">
+  <span id="selbar-n">0</span>
+  <button class="bt pri" onclick="selHechas()" title="Marcar todas como hechas">✓ Hechas</button>
+  <button class="bt" onclick="selFecha(0)" title="Poner fecha de hoy a todas">Hoy</button>
+  <button class="bt" onclick="selFecha(1)" title="Mañana">Mañana</button>
+  <button class="bt" onclick="selFecha(7)" title="+1 semana">+1 sem</button>
+  <button class="bt" onclick="selFecha('')" title="Quitar la fecha">Sin fecha</button>
+  <button class="bt" onclick="limpiarSel()" title="Quitar la selección (Esc)">✕</button>
+</div>
 <script src="/variante/comun.js"></script>
 <script>
 let B = null;
@@ -558,13 +570,51 @@ function barra() {
 
 const ESTADOS_UI = ['Sin empezar', 'En proceso', 'En espera', 'En revisión'];
 const estSel = (t, cls = '') => `<select class="est ${{ 'En proceso': 'proceso', 'En espera': 'espera', 'En revisión': 'revision' }[t.estado] || ''} ${cls}" onchange="cambiaEstado('${t.gid}', this.value)" title="Estado: se guarda como etiqueta en Asana">${ESTADOS_UI.map((e) => `<option ${t.estado === e ? 'selected' : ''}>${e}</option>`).join('')}</select>`;
+// selección múltiple: Shift+clic en una fila (o en una tarjeta del tablero) marca todas hasta aquí, como en Asana
+const SEL = new Set();
+function selTarea(ev, gid) {
+  if (!ev.shiftKey || !SEL.size) { toggleSel(gid); return; }
+  const filas = [...document.querySelectorAll('.tabla .fila, .tabla .kcard')].filter((f) => f.dataset.gid);
+  const i0 = filas.findIndex((f) => f.classList.contains('sel'));
+  const i1 = filas.findIndex((f) => f.dataset.gid === gid);
+  if (i0 < 0 || i1 < 0) { toggleSel(gid); return; }
+  const [a, b] = i0 < i1 ? [i0, i1] : [i1, i0];
+  for (let i = a; i <= b; i++) SEL.add(filas[i].dataset.gid);
+  pintaSel();
+}
+function toggleSel(gid) { if (SEL.has(gid)) SEL.delete(gid); else SEL.add(gid); pintaSel(); }
+function pintaSel() {
+  document.querySelectorAll('.tabla .fila').forEach((f) => f.classList.toggle('sel', SEL.has(f.dataset.gid)));
+  document.querySelectorAll('.tabla .kcard').forEach((c) => c.classList.toggle('sel', SEL.has(c.dataset.gid)));
+  const bar = $('#selbar');
+  if (!bar) return;
+  bar.style.display = SEL.size ? 'flex' : 'none';
+  if (SEL.size) $('#selbar-n').textContent = SEL.size + ' seleccionada' + (SEL.size > 1 ? 's' : '');
+}
+function limpiarSel() { SEL.clear(); pintaSel(); }
+async function selHechas() {
+  const gids = [...SEL];
+  let ok = 0;
+  for (const gid of gids) {
+    try { await completarTarea(gid); ok++; } catch { /* sigue con las demás */ }
+  }
+  limpiarSel(); toast(ok + ' hecha' + (ok > 1 ? 's' : '') + ' ✓'); await cargar();
+}
+async function selFecha(dias) {
+  const v = dias === '' ? '' : diaISO(dias);
+  let ok = 0;
+  for (const gid of SEL) {
+    try { await api(`/api/tarea/${gid}/fecha`, { method: 'POST', body: JSON.stringify({ due: v }) }); ok++; } catch { /* sigue */ }
+  }
+  limpiarSel(); toast(ok + ' con fecha ' + (v || 'quitada')); await cargar();
+}
 function fila(t) {
   const foco = B.top3.includes(t.gid) ? '<span class="foco">FOCO</span>' : '';
   const cand = t.bloqueada ? '<span class="cand" title="Bloqueada: depende de otra tarea sin terminar">🔒</span>' : '';
   const subs = t.num_subtasks ? `<a class="subn" title="Subtareas: abre la ficha" onclick="abrirFicha('${t.gid}')">☰ ${t.num_completed_subtasks}/${t.num_subtasks}</a>` : '';
-  return `<div class="fila" data-gid="${t.gid}">
-    <div><button class="chk" title="Marcar como hecha" onclick="hecha('${t.gid}', this)"></button></div>
-    <div class="tit">${foco}<span class="t linkt" title="Abrir ficha" onclick="abrirFicha('${t.gid}')">${cand}${esc(t.nombre)}</span>${subs}<a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a></div>
+  return `<div class="fila" data-gid="${t.gid}" onclick="selTarea(event, '${t.gid}')">
+    <div><button class="chk" title="Marcar como hecha" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button></div>
+    <div class="tit">${foco}<span class="t linkt" title="Abrir ficha (clic normal; Shift+clic selecciona en bloque)" onclick="event.stopPropagation();abrirFicha('${t.gid}')">${cand}${esc(t.nombre)}</span>${subs}<a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a></div>
     <div class="d-fecha">${chipFechaQ(t)}</div>
     <div class="d-proy">${chipProy(t.proyecto)}</div>
     <div class="d-sec sec" title="${esc(t.seccion)}">${esc(t.seccion || '—')}</div>
@@ -683,8 +733,8 @@ function cuadranteDe(sec) {
 }
 // tarjeta kanban reutilizable; opts: chk=tick hecha, dec=botones decidir, est=selector de estado en la tarjeta
 function kcard(t, { chk = true, dec = false, est = false } = {}) {
-  return `<div class="kcard${t.vencida ? ' venc' : ''}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${t.gid}')" onclick="abrirFicha('${t.gid}')">
-    <div class="k-tit">${chk ? `<button class="chk" title="Hecha" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button>` : ''}<span class="t" title="Abrir ficha">${t.bloqueada ? '🔒' : ''}${esc(t.nombre)}</span></div>
+  return `<div class="kcard${t.vencida ? ' venc' : ''}" data-gid="${t.gid}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${t.gid}')" onclick="selTarea(event, '${t.gid}')">
+    <div class="k-tit">${chk ? `<button class="chk" title="Hecha" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button>` : ''}<span class="t linkt" title="Abrir ficha (clic normal; Shift+clic selecciona)" onclick="event.stopPropagation();abrirFicha('${t.gid}')">${t.bloqueada ? '🔒' : ''}${esc(t.nombre)}</span></div>
     <div class="k-meta">${chipProy(t.proyecto)} ${fechaChip(t)} ${avatar(t.asignado)}${minis(t)}${est ? `<span onclick="event.stopPropagation()">${estSel(t, 'est-mini')}</span>` : ''}</div>
     ${dec ? `<div class="k-dec"><button class="bt pri" onclick="event.stopPropagation();decide('${t.gid}','aprobado')">✓ Aprobar</button><button class="bt" onclick="event.stopPropagation();decide('${t.gid}','cambios')">Cambios</button><button class="bt pel" onclick="event.stopPropagation();decide('${t.gid}','rechazado')">✗</button></div>` : ''}
   </div>`;
@@ -838,7 +888,7 @@ function copiarForm(slug) {
 function pintar() {
   $('#estado').textContent = (B.modo === 'demo' ? 'DEMO · ' : '') + 'Asana ' + haceCuanto(B.synced_at);
   const bn = $('#btn-nueva'); if (bn) bn.style.display = B.usuario && B.usuario.admin ? '' : 'none';
-  pestanas(); barra(); pintarTabla(); pintaBadge();
+  pestanas(); barra(); pintarTabla(); pintaBadge(); pintaSel();
 }
 async function hecha(gid, el) {
   el.classList.add('hecha');
@@ -1075,6 +1125,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#plant-menu')?.classList.contains('on')) { $('#plant-menu').classList.remove('on'); return; }
   if (e.key === 'Escape' && $('#modal')?.classList.contains('on')) { cerrarNueva(); return; }
   if (e.key === 'Escape' && FICHA) { cerrarFicha(); return; }
+  if (e.key === 'Escape' && SEL.size) { limpiarSel(); return; }
   const el = e.target;
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
     if (e.key === 'Escape') el.blur();
