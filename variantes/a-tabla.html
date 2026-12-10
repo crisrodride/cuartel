@@ -1025,6 +1025,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (FICHA || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '?') { e.preventDefault(); abrirAtajos(); return; } // la ayuda se promete en el onboarding
   if (e.key === '/') { const s = $('#barra input[type=search]'); if (s) { e.preventDefault(); s.focus(); s.select(); } return; }
   if (e.key === 's') { e.preventDefault(); sincronizarAhora().then(cargar).catch((err) => toast('Sync falló: ' + err.message)); return; }
   if (e.key === 'n') { e.preventDefault(); abrirNueva(); return; }
@@ -1104,6 +1105,8 @@ function abrirAtajos() {
   $('#cfg-fondo').classList.add('on'); $('#atajos').classList.add('on');
 }
 function cerrarAtajos() { $('#cfg-fondo').classList.remove('on'); $('#atajos').classList.remove('on'); }
+// el botón 🔔 avisa de una vez si el navegador ya tiene permiso concedido (el prompt solo se muestra una vez)
+if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && localStorage.getItem('cuartel-push') !== 'ok') activarAvisos().catch(() => {});
 // ---- avisos push (PWA en móvil y portátil) ----
 const urlB64 = (b64) => { const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/')); return new Uint8Array([...s].map((c) => c.charCodeAt(0))); };
 async function activarAvisos() {
@@ -1123,6 +1126,17 @@ async function activarAvisos() {
 if (localStorage.getItem('cuartel-push') === 'ok') $('#avisos').classList.add('on');
 // el SW se registra al cargar la página (sin esperar al clic): sin SW registrado Chrome no ofrece «Instalar app»
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+// la primera vez que alguien entra sin ninguna tarea, se le abre el modal «Nueva tarea» — el paso más corto a valor
+(async () => {
+  try {
+    if (localStorage.getItem('matriz-bienvenida')) return;
+    const r = await api('/api/board');
+    if (r && r.usuario && !r.usuario.admin && (r.tareas || []).length === 0 && (r.hechas || []).length === 0) {
+      localStorage.setItem('matriz-bienvenida', '1');
+      setTimeout(() => abrirNueva(), 400);
+    }
+  } catch { /* el panel se pinta igual; el modal solo es un empujón */ }
+})();
 cargar().catch((e) => toast('No carga: ' + e.message));
 setInterval(() => { if (document.visibilityState === 'visible') cargar().catch(() => {}); }, 60000);
 </script>
