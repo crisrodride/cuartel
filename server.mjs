@@ -548,6 +548,7 @@ ${stripeActivo() ? '<a class="cta sec" href="/stripe/checkout?plan=equipo">Empez
 const server = await import('node:http').then(({ createServer }) => createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   const p = u.pathname;
+  let m; // resultado de p.match(...): los endpoints nuevos lo usan antes del `let m` de las rutas /api/tarea
   try {
     // login / salida
     if (p === '/login' && req.method === 'GET') {
@@ -662,6 +663,77 @@ const server = await import('node:http').then(({ createServer }) => createServer
       return send(res, 302, '', 'text/plain', { 'Set-Cookie': `matriz=${firm(usuario, exp)}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`, Location: '/' });
     }
 
+    // ---------- administración de usuarios (solo el admin): deja de editarse data/usuarios.json a mano ----------
+    if (p === '/api/usuarios' && req.method === 'GET') {
+      if (!usuarioActual(req)?.admin) return send(res, 403, { error: 'solo el admin gestiona usuarios' });
+      // sin claves: el navegador solo necesita saber a quién ve, qué proyectos y qué plan
+      return send(res, 200, { usuarios: USERS.map((u) => ({ id: u.id, nombre: u.nombre, admin: !!u.admin, vista: u.vista, proyectos: u.proyectos || [], asana: u.asana || [], plan: planDe(u) })) });
+    }
+    if (p === '/api/usuarios' && req.method === 'POST') {
+      const ua = usuarioActual(req);
+      if (!ua?.admin) return send(res, 403, { error: 'solo el admin crea usuarios' });
+      if (limitado('crear-us: ' + ua.id, 10, 10 * 60e3)) return send(res, 429, { error: 'demasiados usuarios creados en 10 min' });
+      const { nombre, id, clave, proyectos, vista } = await cuerpo(req);
+      const n = String(nombre || '').trim().slice(0, 60);
+      const uid = String(id || '').trim().toLowerCase();
+      const cl = String(clave || '');
+      if (!n) return send(res, 400, { error: 'falta el nombre' });
+      if (!idUsuarioValido(uid)) return send(res, 400, { error: 'el usuario debe tener 2-24 caracteres: minúsculas, números, . _ -' });
+      if (userPorId(uid)) return send(res, 409, { error: `ya existe «${uid}»` });
+      if (cl.length < 8) return send(res, 400, { error: 'la clave debe tener al menos 8 caracteres' });
+      const proys = (Array.isArray(proyectos) ? proyectos : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 20);
+      USERS.push({ id: uid, nombre: n, clave: cl, vista: vista === 'completa' ? 'completa' : 'limitada', asana: [n], proyectos: proys });
+      guardarUsuarios();
+      return send(res, 200, { ok: true, id: uid });
+    }
+    if ((m = p.match(/^\/api\/usuario\/([^/]+)$/)) && req.method === 'PATCH') {
+      const ua = usuarioActual(req);
+      if (!ua?.admin) return send(res, 403, { error: 'solo el admin edita usuarios' });
+      const objetivo = userPorId(m[1]);
+      if (!objetivo) return send(res, 404, { error: `no existe «${m[1]}»` });
+      const c = await cuerpo(req);
+      if (c.proyectos !== undefined) {
+        if (!Array.isArray(c.proyectos)) return send(res, 400, { error: 'proyectos debe ser un array' });
+        objetivo.proyectos = [...new Set(c.proyectos.map((x) => String(x).trim()).filter(Boolean))].slice(0, 20);
+      }
+      if (c.vista !== undefined) {
+        if (!['limitada', 'completa'].includes(c.vista)) return send(res, 400, { error: 'vista ha de ser limitada|completa' });
+        objetivo.vista = c.vista;
+      }
+      if (c.admin !== undefined) {
+        if (objetivo.id !== ADMIN.id || USERS.filter((x) => x.admin).length > 1) return send(res, 400, { error: 'el rol admin no se cambia desde aquí' });
+        objetivo.admin = !!c.admin;
+      }
+      if (c.plan !== undefined) {
+        if (!['solo', 'pro', 'equipo'].includes(c.plan)) return send(res, 400, { error: 'plan ha de ser solo|pro|equipo' });
+        objetivo.plan = c.plan; // el admin concede el plan por código (cobro directo o cortesia)
+      }
+      guardarUsuarios();
+      return send(res, 200, { ok: true, id: objetivo.id });
+    }
+    if ((m = p.match(/^\/api\/usuario\/([^/]+)\/clave$/)) && req.method === 'POST') {
+      const ua = usuarioActual(req);
+      if (!ua?.admin) return send(res, 403, { error: 'solo el admin cambia claves' });
+      const objetivo = userPorId(m[1]);
+      if (!objetivo) return send(res, 404, { error: `no existe «${m[1]}»` });
+      const { clave } = await cuerpo(req);
+      const cl = String(clave || '');
+      if (cl.length < 8) return send(res, 400, { error: 'la clave debe tener al menos 8 caracteres' });
+      objetivo.clave = cl;
+      guardarUsuarios();
+      return send(res, 200, { ok: true, id: objetivo.id });
+    }
+    if ((m = p.match(/^\/api\/usuario\/([^/]+)$/)) && req.method === 'DELETE') {
+      const ua = usuarioActual(req);
+      if (!ua?.admin) return send(res, 403, { error: 'solo el admin borra usuarios' });
+      const idx = USERS.findIndex((x) => x.id === m[1]);
+      if (idx < 0) return send(res, 404, { error: `no existe «${m[1]}»` });
+      if (USERS[idx].id === ADMIN.id) return send(res, 400, { error: 'el admin no se borra' });
+      USERS.splice(idx, 1);
+      guardarUsuarios();
+      return send(res, 200, { ok: true, id: m[1] });
+    }
+
     // assets de la PWA SIN auth: el navegador los pide sin cookie y un 302 a /login rompía instalación y avisos
     if (req.method === 'GET' && /^\/(manifest\.webmanifest|sw\.js|icon-\d+\.png)$/.test(p)) {
       const tipo = p === '/sw.js' ? 'text/javascript; charset=utf-8'
@@ -763,7 +835,6 @@ const server = await import('node:http').then(({ createServer }) => createServer
     }
     if (req.method === 'GET' && p === '/api/board') return send(res, 200, board(usuarioActual(req) || ADMIN));
 
-    let m;
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/completar$/)) && req.method === 'POST') {
       const { completed } = await cuerpo(req);
       const val = completed === undefined ? 0 : (completed ? 1 : 0);

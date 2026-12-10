@@ -744,14 +744,20 @@ function pintarTabla() {
   }
   $('#tabla').innerHTML = html;
 }
-// onboarding: primer uso, sin ninguna tarea abierta
+// onboarding: primer uso, sin ninguna tarea abierta — texto distinto para quien no puede crear (solo el admin tiene token de Asana)
 function onboardingHtml() {
+  const admin = B && B.usuario && B.usuario.admin;
   return `<div style="padding:38px 20px 44px;text-align:center">
     <div style="font-size:30px">🎯</div>
     <b style="font-size:16px">Empieza por aquí</b>
-    <p style="color:var(--mut);max-width:460px;margin:8px auto 16px">Todavía no tienes tareas. Crea la primera y organízala por proyecto, fecha y estado — todo se sincroniza con Asana.</p>
-    <button class="bt pri" onclick="abrirNueva()">+ Añadir mi primera tarea</button>
-    <div style="color:var(--mut);font-size:12.5px;margin-top:12px">Pulsa <b>n</b> para nueva tarea · <b>/</b> para buscar · <b>?</b> para ver los atajos</div>
+    <p style="color:var(--mut);max-width:460px;margin:8px auto 16px">${admin
+      ? 'Todavía no tienes tareas. Crea la primera y organízala por proyecto, fecha y estado — todo se sincroniza con Asana.'
+      : 'Todavía no tienes tareas asignadas. Cuando Cristian te dé un proyecto en Asana, aparecerán aquí al momento. Pulsa «s» para buscar trabajo de tu equipo.'}</p>
+    ${admin
+      ? `<button class="bt pri" onclick="abrirNueva()">+ Añadir mi primera tarea</button>
+    <div style="color:var(--mut);font-size:12.5px;margin-top:12px">Pulsa <b>n</b> para nueva tarea · <b>/</b> para buscar · <b>?</b> para ver los atajos</div>`
+      : `<button class="bt" onclick="sincronizarAhora()">🔄 Sincronizar con Asana</button>
+    <div style="color:var(--mut);font-size:12.5px;margin-top:12px">¿Sin tareas tras sincronizar? Pide proyectos a Cristian · <b>?</b> para ver los atajos</div>`}
   </div>`;
 }
 function pintarForms() {
@@ -1126,12 +1132,13 @@ async function activarAvisos() {
 if (localStorage.getItem('cuartel-push') === 'ok') $('#avisos').classList.add('on');
 // el SW se registra al cargar la página (sin esperar al clic): sin SW registrado Chrome no ofrece «Instalar app»
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-// la primera vez que alguien entra sin ninguna tarea, se le abre el modal «Nueva tarea» — el paso más corto a valor
+// la primera vez que un ADMIN entra sin ninguna tarea, se le abre el modal «Nueva tarea» — el paso más corto a valor
+// (el usuario limitado no puede crear: su onboarding es el texto de onboardingHtml(), no un modal vacío)
 (async () => {
   try {
     if (localStorage.getItem('matriz-bienvenida')) return;
     const r = await api('/api/board');
-    if (r && r.usuario && !r.usuario.admin && (r.tareas || []).length === 0 && (r.hechas || []).length === 0) {
+    if (r && r.usuario && r.usuario.admin && (r.tareas || []).length === 0 && (r.hechas || []).length === 0) {
       localStorage.setItem('matriz-bienvenida', '1');
       setTimeout(() => abrirNueva(), 400);
     }
