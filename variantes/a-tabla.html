@@ -258,8 +258,8 @@
   /* modal de ajustes */
   #cfg-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 52; }
   #cfg-fondo.on { opacity: 1; pointer-events: auto; }
-  #cfg, #atajos { position: fixed; top: 8vh; left: 50%; transform: translate(-50%, -8px) scale(.98); width: min(480px, 94vw); max-height: 84vh; overflow: auto; background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 18px 48px rgba(15,23,42,.22); z-index: 53; opacity: 0; pointer-events: none; transition: .15s; }
-  #cfg.on, #atajos.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); }
+  #cfg, #atajos, #equipo { position: fixed; top: 8vh; left: 50%; transform: translate(-50%, -8px) scale(.98); width: min(480px, 94vw); max-height: 84vh; overflow: auto; background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 18px 48px rgba(15,23,42,.22); z-index: 53; opacity: 0; pointer-events: none; transition: .15s; }
+  #cfg.on, #atajos.on, #equipo.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); }
   .kcap { font-size: 11px; color: var(--mut); border: 1px solid var(--borde); border-radius: 6px; padding: 2px 7px; background: var(--sup2); white-space: nowrap; }
   .cfg-cab { display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--borde); position: sticky; top: 0; background: var(--sup); }
   .cfg-cab h2 { font-size: 15px; font-weight: 700; margin: 0; flex: 1; }
@@ -272,6 +272,20 @@
   .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: .12s; }
   .sw.on { background: var(--pri); border-color: var(--pri); }
   .sw.on::after { left: 19px; }
+  /* equipo: filas de usuario con sus controles */
+  .eq-fila { border-bottom: 1px solid var(--blando); padding: 9px 0; }
+  .eq-fila:last-child { border-bottom: 0; }
+  .eq-cab { display: flex; align-items: center; gap: 9px; }
+  .eq-cab .nm { font-weight: 650; font-size: 13.5px; }
+  .eq-cab .id { font-size: 11.5px; color: var(--mut); }
+  .eq-cab .tag { font-size: 11px; color: var(--mut); border: 1px solid var(--borde); border-radius: 99px; padding: 1px 8px; }
+  .eq-cab .tag.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--borde)); }
+  .eq-ctl { display: flex; align-items: center; gap: 8px; margin-top: 7px; flex-wrap: wrap; }
+  .eq-ctl select, .eq-ctl input { height: 30px; border: 1px solid var(--borde); border-radius: 8px; background: var(--sup2); color: var(--tx); padding: 0 8px; font: inherit; font-size: 12.5px; }
+  .eq-ctl input.proy { flex: 1; min-width: 130px; }
+  .eq-add { display: flex; gap: 8px; margin-top: 4px; }
+  .eq-add input { flex: 1; height: 32px; border: 1px solid var(--borde); border-radius: 8px; background: var(--sup2); color: var(--tx); padding: 0 10px; font: inherit; font-size: 13px; min-width: 0; }
+  .eq-add input.clave { max-width: 130px; }
   /* densidad compacta de la tabla */
   [data-dens=compacta] .fila { min-height: 34px; }
   [data-dens=compacta] .fila > div { padding: 3px 10px; }
@@ -340,6 +354,7 @@
       <div class="u-menu" id="u-menu">
         <div class="u-cab"><b id="u-nombre">—</b><span id="u-rol">—</span><small id="u-plan" style="display:none"></small><small id="u-alcance">—</small></div>
         <button class="u-item" onclick="cerrarMenuU(); abrirCfg()">⚙︎ Ajustes <span class="k">tema, vista, avisos</span></button>
+        <button class="u-item" id="u-equipo" onclick="cerrarMenuU(); abrirEquipo()" style="display:none">👥 Equipo <span class="k">gestiona usuarios</span></button>
         <button class="u-item" onclick="cerrarMenuU(); cambiarTema()">◐ Cambiar tema <span class="k" id="u-tema">—</span></button>
         <button class="u-item" onclick="cerrarMenuU(); abrirAtajos()">⌨️ Atajos de teclado <span class="k">/ j k n t</span></button>
         <a class="u-item" href="/precios" title="Planes y precios de Cuartel">💳 Precios</a>
@@ -368,9 +383,10 @@
   <label>Sección (opcional)<input id="n-secc" list="n-secc-list" placeholder="Sin sección"><datalist id="n-secc-list"></datalist></label>
   <div class="pie"><button class="bt" onclick="cerrarNueva()">Cancelar</button><button class="bt pri" id="n-ok" onclick="crearNueva()">Crear tarea</button></div>
 </div>
-<div id="cfg-fondo" onclick="cerrarCfg(); cerrarAtajos()"></div>
+<div id="cfg-fondo" onclick="cerrarTodo()"></div>
 <div id="cfg"></div>
 <div id="atajos"></div>
+<div id="equipo"></div>
 <script src="/variante/comun.js"></script>
 <script>
 let B = null;
@@ -1022,6 +1038,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#fmenu')?.classList.contains('on')) { cerrarFechaQ(); return; }
   if (e.key === 'Escape' && $('#cfg')?.classList.contains('on')) { cerrarCfg(); return; }
   if (e.key === 'Escape' && $('#atajos')?.classList.contains('on')) { cerrarAtajos(); return; }
+  if (e.key === 'Escape' && $('#equipo')?.classList.contains('on')) { cerrarEquipo(); return; }
   if (e.key === 'Escape' && $('#plant-menu')?.classList.contains('on')) { $('#plant-menu').classList.remove('on'); return; }
   if (e.key === 'Escape' && $('#modal')?.classList.contains('on')) { cerrarNueva(); return; }
   if (e.key === 'Escape' && FICHA) { cerrarFicha(); return; }
@@ -1070,6 +1087,8 @@ function pintaUsuario() {
     alcance.textContent = u.admin ? 'Todo el workspace · ' + (proys.length) + ' proyectos'
       : proys.length ? 'Tú ves: ' + proys.join(', ') : 'Aún no ves tareas — pídele a Cristian que te añada proyectos';
   }
+  // el menú de equipo solo existe para el admin
+  const eq = $('#u-equipo'); if (eq) eq.style.display = u.admin ? '' : 'none';
 }
 function toggleUsuario(ev) {
   ev.stopPropagation();
@@ -1111,6 +1130,98 @@ function abrirAtajos() {
   $('#cfg-fondo').classList.add('on'); $('#atajos').classList.add('on');
 }
 function cerrarAtajos() { $('#cfg-fondo').classList.remove('on'); $('#atajos').classList.remove('on'); }
+// ---- equipo: gestión de usuarios desde la app (el admin ya no edita data/usuarios.json a mano) ----
+let USUARIOS = [];
+function abrirEquipo() {
+  if (!B || !B.usuario || !B.usuario.admin) return;
+  $('#equipo').innerHTML = `
+    <div class="cfg-cab"><h2>Equipo</h2><button class="ic" onclick="cerrarEquipo()" title="Cerrar">✕</button></div>
+    <div class="cfg-sec" id="eq-lista"><div class="vacio-txt2">Cargando…</div></div>
+    <div class="cfg-sec">
+      <h3>Añadir persona</h3>
+      <div class="eq-add"><input id="eq-nombre" placeholder="Nombre (p. ej. Antonio)" onkeydown="if (event.key === 'Enter') crearUsuario()"><input id="eq-clave" class="clave" type="text" placeholder="Clave (mín. 8)" onkeydown="if (event.key === 'Enter') crearUsuario()"></div>
+      <div class="eq-add"><input id="eq-id" placeholder="Usuario de acceso (2-24, minúsculas; se deduce del nombre)" onkeydown="if (event.key === 'Enter') crearUsuario()"></div>
+      <div style="margin-top:9px;text-align:right"><button class="bt pri" onclick="crearUsuario()">+ Añadir al equipo</button></div>
+    </div>`;
+  $('#cfg-fondo').classList.add('on'); $('#equipo').classList.add('on');
+  pintaEquipo();
+}
+function cerrarEquipo() { $('#cfg-fondo').classList.remove('on'); $('#equipo').classList.remove('on'); }
+function cerrarTodo() { cerrarCfg(); cerrarAtajos(); cerrarEquipo(); }
+async function pintaEquipo() {
+  const caja = $('#eq-lista');
+  if (!caja) return;
+  try {
+    const r = await api('/api/usuarios');
+    USUARIOS = r.usuarios || [];
+    const proys = [...new Set([...(B?.proyectos || []).map((p) => p.nombre), ...(B?.tareas || []).map((t) => t.proyecto)].filter(Boolean))];
+    caja.innerHTML = USUARIOS.map((u) => {
+      const plan = u.plan || 'solo';
+      const esAdmin = !!u.admin;
+      return `<div class="eq-fila">
+        <div class="eq-cab">
+          <span class="nm">${esc(u.nombre)}</span><span class="id">@${esc(u.id)}</span>
+          <span class="tag ${esAdmin ? 'ok' : ''}">${esAdmin ? 'Admin' : u.vista === 'completa' ? 'Ve todo' : 'Limitada'}</span>
+          ${plan !== 'solo' ? `<span class="tag ok">${plan === 'pro' ? 'Pro · 9 €' : 'Equipo · 19 €'}</span>` : ''}
+        </div>
+        <div class="eq-ctl">
+          ${esAdmin ? '' : `<select onchange="cambiaUsuario('${esc(u.id)}', 'vista', this.value)" title="Qué ve esta persona">
+            <option value="limitada" ${u.vista !== 'completa' ? 'selected' : ''}>Limitada — solo sus proyectos</option>
+            <option value="completa" ${u.vista === 'completa' ? 'selected' : ''}>Completa — ve todo el workspace</option>
+          </select>
+          <select onchange="cambiaUsuario('${esc(u.id)}', 'plan', this.value)" title="Plan de cobro (Stripe o cortesía)">
+            <option value="solo" ${plan === 'solo' ? 'selected' : ''}>Solo — gratis</option>
+            <option value="pro" ${plan === 'pro' ? 'selected' : ''}>Pro — 9 €/mes</option>
+            <option value="equipo" ${plan === 'equipo' ? 'selected' : ''}>Equipo — 19 €/mes</option>
+          </select>`}
+          <input class="proy" value="${esc((u.proyectos || []).join(', '))}" placeholder="Proyectos que ve (separados por coma)" onchange="guardaProyectos('${esc(u.id)}', this)">
+          <button class="bt" onclick="cambiaClave('${esc(u.id)}')" title="Cambiar su clave">🔑 Clave</button>
+          ${esAdmin ? '' : `<button class="bt pel" onclick="borraUsuario('${esc(u.id)}')" title="Borrar usuario">✕</button>`}
+        </div>
+      </div>`;
+    }).join('');
+  } catch (e) { caja.innerHTML = `<div class="vacio-txt2">No se pudo cargar: ${esc(e.message)}</div>`; }
+}
+async function cambiaUsuario(id, campo, valor) {
+  try { await api(`/api/usuario/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ [campo]: valor }) }); toast('Guardado ✓'); await pintaEquipo(); await cargar(); }
+  catch (e) { toast('Error: ' + e.message); }
+}
+async function guardaProyectos(id, input) {
+  const proys = input.value.split(',').map((x) => x.trim()).filter(Boolean);
+  try { await api(`/api/usuario/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ proyectos: proys }) }); toast('Proyectos guardados ✓'); await pintaEquipo(); }
+  catch (e) { toast('Error: ' + e.message); }
+}
+async function cambiaClave(id) {
+  const cl = prompt('Nueva clave para @' + id + ' (mín. 8 caracteres):');
+  if (cl === null) return;
+  if (cl.trim().length < 8) return toast('La clave debe tener al menos 8 caracteres');
+  try { await api(`/api/usuario/${encodeURIComponent(id)}/clave`, { method: 'POST', body: JSON.stringify({ clave: cl.trim() }) }); toast('Clave cambiada ✓'); }
+  catch (e) { toast('Error: ' + e.message); }
+}
+async function borraUsuario(id) {
+  const u = USUARIOS.find((x) => x.id === id);
+  if (!confirm(`¿Borrar a «${u ? u.nombre : id}»? Sus tareas no se tocan; solo deja de poder entrar.`)) return;
+  try { await api(`/api/usuario/${encodeURIComponent(id)}`, { method: 'DELETE' }); toast('Usuario borrado ✓'); await pintaEquipo(); await cargar(); }
+  catch (e) { toast('Error: ' + e.message); }
+}
+async function crearUsuario() {
+  const nombre = $('#eq-nombre').value.trim();
+  let id = $('#eq-id').value.trim().toLowerCase();
+  const clave = $('#eq-clave').value.trim();
+  if (!nombre) { toast('Ponle un nombre'); $('#eq-nombre').focus(); return; }
+  if (!id) {
+    // deducir un id válido a partir del nombre: sin espacios ni acentos
+    id = nombre.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
+    if (!/^[a-z0-9]/.test(id)) id = 'u-' + id;
+  }
+  if (clave.length < 8) { toast('La clave debe tener al menos 8 caracteres'); $('#eq-clave').focus(); return; }
+  try {
+    await api('/api/usuarios', { method: 'POST', body: JSON.stringify({ nombre, id, clave, proyectos: [] }) });
+    $('#eq-nombre').value = ''; $('#eq-id').value = ''; $('#eq-clave').value = '';
+    toast(`«${nombre}» ya puede entrar con @${id}`);
+    await pintaEquipo();
+  } catch (e) { toast('Error: ' + e.message); }
+}
 // el botón 🔔 avisa de una vez si el navegador ya tiene permiso concedido (el prompt solo se muestra una vez)
 if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && localStorage.getItem('cuartel-push') !== 'ok') activarAvisos().catch(() => {});
 // ---- avisos push (PWA en móvil y portátil) ----

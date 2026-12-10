@@ -122,7 +122,8 @@ registrado en Stripe apuntando a `https://matriz.solvex.works/webhook/stripe`.
   cambian según `stripeActivo()`.
 - El admin ya no edita `data/usuarios.json` a mano: `GET/POST /api/usuarios`,
   `PATCH/DELETE /api/usuario/:id` (proyectos, vista, plan) y `POST /api/usuario/:id/clave`.
-  Solo-admin, con rate limit de creación. La UI de gestión (modal) falta: los endpoints están.
+  Solo-admin, con rate limit de creación. La UI de gestión es el modal «Equipo» (menú del admin):
+  crear, borrar, cambiar clave, proyectos, vista y plan desde la propia app.
 
 ## UX de primer uso (10-dic)
 - Primera visita de un admin sin tareas: se abre el modal «Nueva tarea» (el paso más corto a valor).

@@ -24,7 +24,7 @@ const get = async (url, opts) => {
   if (!r.ok) throw new Error(`${url} -> ${r.status} ${JSON.stringify(j)}`);
   return j;
 };
-const post = (url, body) => get(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+const post = (url, body, cookie) => get(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body || {}) });
 
 let fallos = 0;
 function check(nombre, cond, detalle = '') {
@@ -252,6 +252,37 @@ try {
   let rLoginMalo = null;
   for (let i = 0; i < 13; i++) rLoginMalo = await fetch('http://localhost:8882/login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'usuario=carda&clave=incorrecta', redirect: 'manual' });
   check('13 fallos de login seguidos -> 429', rLoginMalo.status === 429, String(rLoginMalo.status));
+
+  // ---- administración de usuarios (solo el admin): la UI de «Equipo» consume estos endpoints ----
+  const rUsAdmin = await get('http://localhost:8881/api/usuarios'); // NOAUTH -> ADMIN
+  check('GET /api/usuarios devuelve los usuarios sin claves', Array.isArray(rUsAdmin.usuarios) && rUsAdmin.usuarios.length >= 1 && rUsAdmin.usuarios.every((u) => u.clave === undefined), JSON.stringify(rUsAdmin).slice(0, 120));
+  const rUsCreate = await post('http://localhost:8881/api/usuarios', { nombre: 'Smoke Usuario', id: 'smoketest', clave: 'smokeclavé-1' });
+  check('POST /api/usuarios crea usuario', rUsCreate.ok === true && rUsCreate.id === 'smoketest', JSON.stringify(rUsCreate));
+  const rUsDuplicado = await fetch('http://localhost:8881/api/usuarios', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: 'Otro', id: 'smoketest', clave: 'smokeclavé-1' }) });
+  check('id duplicado -> 409', rUsDuplicado.status === 409, String(rUsDuplicado.status));
+  const rUsCorto = await fetch('http://localhost:8881/api/usuarios', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: 'Clave Corta', id: 'clavecorta', clave: 'corta' }) });
+  check('clave de menos de 8 -> 400', rUsCorto.status === 400, String(rUsCorto.status));
+  const rUsMal = await fetch('http://localhost:8881/api/usuarios', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre: 'Mal', id: 'MAYÚSCULAS x', clave: 'smokeclavé-1' }) });
+  check('id inválido (mayúsculas/espacios) -> 400', rUsMal.status === 400, String(rUsMal.status));
+  const rUsPatch = await fetch('http://localhost:8881/api/usuario/smoketest', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proyectos: ['Empresa'], vista: 'completa', plan: 'pro' }) });
+  const rUsPatchJ = await rUsPatch.json();
+  check('PATCH proyectos/vista/plan -> ok', rUsPatchJ.ok === true, JSON.stringify(rUsPatchJ));
+  const rUsVista = await get('http://localhost:8881/api/usuarios');
+  const sm = rUsVista.usuarios.find((u) => u.id === 'smoketest');
+  check('el usuario guardado refleja los cambios', sm && sm.vista === 'completa' && sm.plan === 'pro' && JSON.stringify(sm.proyectos) === '["Empresa"]', JSON.stringify(sm));
+  const rUsClave = await post('http://localhost:8881/api/usuario/smoketest/clave', { clave: 'nueva-clave-1' });
+  check('POST /clave cambia la clave', rUsClave.ok === true, JSON.stringify(rUsClave));
+  const rUsLogin = await fetch('http://localhost:8881/login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'usuario=smoketest&clave=nueva-clave-1', redirect: 'manual' });
+  check('el usuario creado puede entrar con su nueva clave', rUsLogin.status === 302, String(rUsLogin.status));
+  const rUsBorra = await fetch('http://localhost:8881/api/usuario/smoketest', { method: 'DELETE' });
+  check('DELETE borra el usuario', rUsBorra.ok === true && !(await get('http://localhost:8881/api/usuarios')).usuarios.some((u) => u.id === 'smoketest'), JSON.stringify(rUsBorra));
+  // el rol admin solo se toca sobre el admin; para los demás el PATCH admin -> 400 (auth real, sesión de carda en 8882)
+  const rLogin2 = await fetch('http://localhost:8882/login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'usuario=carda&clave=to:ken', redirect: 'manual' });
+  const cookie2 = (rLogin2.headers.get('set-cookie') || '').split(';')[0];
+  await post('http://localhost:8882/api/usuarios', { nombre: 'No Admin', id: 'noadmin', clave: 'noadminclave-1' }, cookie2);
+  const rUsAdmin2 = await fetch('http://localhost:8882/api/usuario/noadmin', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: cookie2 }, body: JSON.stringify({ admin: true }) });
+  check('el rol admin de otro usuario no se cambia desde la API -> 400', rUsAdmin2.status === 400, String(rUsAdmin2.status));
+  await fetch('http://localhost:8882/api/usuario/noadmin', { method: 'DELETE' }); // limpieza para la próxima pasada
 
   // rate limit del formulario público: 10 envíos van, el 11º es 429
   const fForm = await post('http://localhost:8881/api/formularios', { titulo: 'Formulario de humo', proyecto: 'Empresa' });
