@@ -390,7 +390,7 @@
 <script src="/variante/comun.js"></script>
 <script>
 let B = null;
-const ST = Object.assign({ vista: 'matriz', q: '', agrupar: 'fecha', soloMias: true, cerrados: {}, filtro: 'todas', modo: 'lista', dens: 'normal' }, JSON.parse(localStorage.getItem('matriz-a') || '{}'));
+const ST = Object.assign({ vista: 'matriz', q: '', agrupar: 'fecha', soloMias: true, cerrados: {}, filtro: 'todas', modo: 'lista', dens: 'normal' }, JSON.parse(localStorage.getItem('enfoque-a') || '{}'));
 // una sola vez: con la Matriz integrada (flujo + decidir dentro), el panel por defecto pasa a ser la Matriz
 if (!ST._mat) { ST._mat = true; if (ST.vista === 'mis') ST.vista = 'matriz'; }
 if (ST.dens === 'compacta') document.body.dataset.dens = 'compacta';
@@ -403,7 +403,7 @@ const FILTRO_OK = (t) => {
   if (ST.filtro === 'semana') return !!t.due && t.due >= h && t.due <= new Date(Date.now() + 7 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
   return true;
 };
-const guardar = () => localStorage.setItem('matriz-a', JSON.stringify(ST));
+const guardar = () => localStorage.setItem('enfoque-a', JSON.stringify(ST));
 
 async function cargar() { B = await api('/api/board'); if ($('#quien')) $('#quien').textContent = B.quien ? '· ' + B.quien : ''; pintar(); pintaUsuario(); if (B.usuario && B.usuario.admin) cargarPlantillas(); }
 // ---- plantillas de tareas (recetarios propios) ----
@@ -1247,10 +1247,10 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 // (el usuario limitado no puede crear: su onboarding es el texto de onboardingHtml(), no un modal vacío)
 (async () => {
   try {
-    if (localStorage.getItem('matriz-bienvenida')) return;
+    if (localStorage.getItem('enfoque-bienvenida')) return;
     const r = await api('/api/board');
     if (r && r.usuario && r.usuario.admin && (r.tareas || []).length === 0 && (r.hechas || []).length === 0) {
-      localStorage.setItem('matriz-bienvenida', '1');
+      localStorage.setItem('enfoque-bienvenida', '1');
       setTimeout(() => abrirNueva(), 400);
     }
   } catch { /* el panel se pinta igual; el modal solo es un empujón */ }

@@ -92,10 +92,10 @@ function toast(m) {
   t.textContent = m; t.classList.add('ver'); clearTimeout(toast._h); toast._h = setTimeout(() => t.classList.remove('ver'), 2400);
 }
 // tema: claro/oscuro del sistema, con interruptor que se recuerda
-function aplicarTema() { const t = localStorage.getItem('matriz-tema'); document.documentElement.dataset.tema = t || ''; }
+function aplicarTema() { const t = localStorage.getItem('enfoque-tema'); document.documentElement.dataset.tema = t || ''; }
 function cambiarTema() {
   const oscuroAhora = document.documentElement.dataset.tema === 'oscuro' || (!document.documentElement.dataset.tema && matchMedia('(prefers-color-scheme: dark)').matches);
-  localStorage.setItem('matriz-tema', oscuroAhora ? 'claro' : 'oscuro'); aplicarTema();
+  localStorage.setItem('enfoque-tema', oscuroAhora ? 'claro' : 'oscuro'); aplicarTema();
 }
 aplicarTema();
 
