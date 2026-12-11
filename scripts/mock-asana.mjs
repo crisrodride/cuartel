@@ -77,5 +77,6 @@ createServer(async (req, res) => {
       return send(res, 200, { data: { gid: 'story-1' } });
     }
   }
+  if (p === '/notifications' && req.method === 'GET') return send(res, 200, { data: await f.notifications(), next_page: null });
   return send(res, 404, { errors: [{ message: `mock: no existe ${req.method} ${p}` }] });
 }).listen(PORT, () => console.log(`[mock-asana] :${PORT}`));

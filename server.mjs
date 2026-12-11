@@ -911,6 +911,21 @@ const server = await import('node:http').then(({ createServer }) => createServer
       await fuente.addStory(m[1], q && !q.admin ? `${q.nombre}: ${t}` : t);
       return send(res, 200, { ok: true });
     }
+    // notificaciones reales de Asana (task_stories / activity del token): comentarios y menciones
+    if (p === '/api/notificaciones' && req.method === 'GET') {
+      if (!fuente.notifications) return send(res, 200, { notificaciones: [] });
+      const sts = await fuente.notifications().catch(() => []);
+      return send(res, 200, {
+        notificaciones: (sts || []).map((s) => ({
+          gid: s.gid,
+          leida: !!s.read,
+          cuando: s.created_at,
+          quien: s.created_by?.name || null,
+          tarea: s.entity?.resource?.name || null,
+          tarea_gid: s.entity?.resource?.gid || null,
+        })).filter((x) => x.tarea_gid),
+      });
+    }
     // dependencias (campo Enfoque): «depende de» como lista de gids; sustituye la anterior
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/dependencias$/)) && req.method === 'POST') {
       const { depende } = await cuerpo(req);

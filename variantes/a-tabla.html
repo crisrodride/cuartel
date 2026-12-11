@@ -439,6 +439,7 @@
 <script src="/variante/comun.js"></script>
 <script>
 let B = null;
+let NOTIFS = []; // notificaciones reales de Asana (comentarios/menciones), cacheadas en el cliente
 const ST = Object.assign({ vista: 'matriz', q: '', agrupar: 'fecha', soloMias: true, cerrados: {}, filtro: 'todas', modo: 'lista', dens: 'normal' }, JSON.parse(localStorage.getItem('enfoque-a') || '{}'));
 // una sola vez: con la Matriz integrada (flujo + decidir dentro), el panel por defecto pasa a ser la Matriz
 if (!ST._mat) { ST._mat = true; if (ST.vista === 'mis') ST.vista = 'matriz'; }
@@ -554,7 +555,11 @@ document.addEventListener('click', (e) => { const p = $('#filt-pop'); if (p?.cla
 document.addEventListener('click', (e) => { const p = $('#vista-pop'); if (p?.classList.contains('on') && !e.target.closest('.vista-env')) p.classList.remove('on'); });
 const guardar = () => localStorage.setItem('enfoque-a', JSON.stringify(ST));
 
-async function cargar() { B = await api('/api/board'); if ($('#quien')) $('#quien').textContent = B.quien ? '· ' + B.quien : ''; pintar(); pintaUsuario(); if (B.usuario && B.usuario.admin) cargarPlantillas(); }
+async function cargar() { B = await api('/api/board'); if ($('#quien')) $('#quien').textContent = B.quien ? '· ' + B.quien : ''; pintar(); pintaUsuario(); if (B.usuario && B.usuario.admin) cargarPlantillas(); cargarNotifs(); }
+async function cargarNotifs() {
+  try { const r = await api('/api/notificaciones'); NOTIFS = Array.isArray(r.notificaciones) ? r.notificaciones : []; } catch { NOTIFS = []; }
+  pintaBadge();
+}
 // ---- plantillas de tareas (recetarios propios) ----
 let PLANTILLAS = [];
 async function cargarPlantillas() {
@@ -1380,8 +1385,14 @@ function avisosDe(B) {
   const orden = { vencida: 0, hoy: 1, semana: 2, bloqueada: 3 };
   return out.sort((a, b) => orden[a.tipo] - orden[b.tipo]).slice(0, 30);
 }
+// notificaciones reales de Asana (comentarios y menciones), no leídas
+function notifsDe() { return (NOTIFS || []).filter((n) => !n.leida && n.tarea_gid); }
+function avisosAsana() {
+  return notifsDe().map((n) => ({ tipo: 'asana', gid: n.tarea_gid, icono: '💬', titulo: n.tarea || 'Tarea', detalle: `${n.quien || 'Alguien'} · ${haceCuanto(n.cuando)}` }));
+}
+function cuentaAvisos() { return avisosDe(B).length + avisosAsana().length; }
 function abrirBuzon() {
-  const avisos = avisosDe(B);
+  const avisos = avisosDe(B).concat(avisosAsana());
   $('#buzon').innerHTML = `
     <div class="cfg-cab"><h2>Avisos <span style="font-weight:500;color:var(--mut);font-size:12px">${avisos.length ? avisos.length + ' cosas pendientes' : ''}</span></h2><button class="ic" onclick="cerrarBuzon()" title="Cerrar">✕</button></div>
     <div class="cfg-sec">${avisos.length ? avisos.map((a) => `<button class="bz-fila" onclick="cerrarBuzon(); abrirFicha('${a.gid}')"><span class="ic-av">${a.icono}</span><span class="txt"><b>${esc(a.titulo)}</b><small>${esc(a.detalle)}</small></span></button>`).join('') : '<div class="bz-vacio">Nada pendiente 🎉<br><small>Te avisaré aquí cuando algo venza, te bloquee o toque decidir.</small></div>'}</div>`;
@@ -1390,7 +1401,7 @@ function abrirBuzon() {
 function cerrarBuzon() { $('#cfg-fondo').classList.remove('on'); $('#buzon').classList.remove('on'); }
 function pintaBadge() {
   const b = $('#u-badge'); if (!b) return;
-  const n = avisosDe(B).length;
+  const n = cuentaAvisos();
   b.textContent = n > 9 ? '9+' : String(n); b.style.display = n ? '' : 'none';
   const item = $('#u-buzon'); if (item) item.style.display = '';
 }

@@ -159,6 +159,16 @@ export function demoFuente() {
       const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada');
       return (t.stories || []).map((s, i) => ({ gid: `story-${gid}-${i}`, text: s.text, created_at: s.created_at, created_by: s.created_by || store.usuario }));
     },
+    // notificaciones demo: una sola, sin leer, apuntando a la primera tarea del store
+    async notifications() {
+      const t = store.tasks[0];
+      if (!t) return [];
+      return [{
+        gid: 'notif-demo-1', created_at: new Date().toISOString(), read: false,
+        entity: { resource: { gid: t.gid, name: t.name, assignee: t.assignee ? { name: t.assignee.name } : null } },
+        created_by: { name: store.usuario.name, gid: store.usuario.gid },
+      }];
+    },
     async createTask({ nombre, proyecto_gid, due, seccion }) {
       const p = proy(proyecto_gid); if (!p) throw new Error('proyecto no encontrado');
       const secs = store.sections[proyecto_gid] ?? [];

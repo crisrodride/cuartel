@@ -159,6 +159,10 @@ try {
   check('comentario visible en el detalle', (detC.comentarios || []).some((c) => c.texto === 'revisado, falta firma'), JSON.stringify(detC.comentarios || []));
   const rC = await fetch(`http://localhost:8881/api/tarea/${ge}/comentarios`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"texto":"  "}' });
   check('comentario vacío -> 400', rC.status === 400, String(rC.status));
+  // ---- notificaciones reales de Asana ----
+  const notifs = await get('http://localhost:8881/api/notificaciones');
+  check('GET /api/notificaciones devuelve lista', Array.isArray(notifs.notificaciones), JSON.stringify(notifs));
+  check('notificación apunta a una tarea con gid', (notifs.notificaciones || []).every((n) => n.tarea_gid), JSON.stringify(notifs.notificaciones));
   const pr = (v) => { try { return JSON.parse(v || '[]'); } catch { return []; } };
   await post(`http://localhost:8881/api/tarea/${ge}/responsables`, { responsables: ['Eric', 'Ana', 'Eric', ''] });
   b = await get('http://localhost:8881/api/board');

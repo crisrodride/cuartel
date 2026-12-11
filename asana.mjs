@@ -120,6 +120,12 @@ function asanaFuente({ token, base, workspace }) {
     },
     // comentarios tipo Asana: el filtro type=comment deja fuera los eventos del registro
     async stories(gid) { const j = await req(base, token, 'GET', `/tasks/${gid}/stories?type=comment&opt_fields=gid,text,created_at,created_by.name&per_page=50`); return j.data; },
+    // notificaciones reales de Asana: las que el token (dueño del workspace) tiene pendientes.
+    // opt_fields traen la tarea y quién la generó para poder atribuir y enlazar.
+    async notifications() {
+      const j = await req(base, token, 'GET', '/notifications?opt_fields=gid,created_at,read,primary_subset,secondary_subset,action,resource_type,entity.resource.gid,entity.resource.name,entity.resource.assignee.name,created_by.name,created_by.gid&limit=25');
+      return j.data || [];
+    },
     // PUT memberships reemplaza las membresías: conservamos las de otros proyectos y cambiamos la sección de este
     async moveSection(gid, pgid, seccionNombre) {
       const secs = await this.sections(pgid);
