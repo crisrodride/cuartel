@@ -19,6 +19,11 @@
   .qadd { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
   .qadd input { flex: 1; min-width: 180px; height: 36px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 12px; font: inherit; font-size: 14px; color: var(--tx); transition: border-color .1s, box-shadow .1s; }
   .qadd input:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 16%, transparent); }
+  .qadd-campo { position: relative; flex: 1; min-width: 180px; display: flex; }
+  .qadd-campo input { min-width: 0; }
+  .qadd-hint { position: absolute; left: 12px; right: 12px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  .qadd-hint:empty { display: none; }
+  .qadd-hint b { color: var(--tx); font-weight: 600; }
   .barra input[type=search] { flex: 1; min-width: 180px; height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 12px; transition: border-color .1s, box-shadow .1s; }
   .barra input[type=search]:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 16%, transparent); }
   .barra select { height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 8px; }
@@ -443,7 +448,7 @@
         <button class="u-item" id="u-equipo" onclick="cerrarMenuU(); abrirEquipo()" style="display:none">👥 Equipo <span class="k">gestiona usuarios</span></button>
         <button class="u-item" id="u-pendientes" onclick="cerrarMenuU(); abrirPendientes()" style="display:none">🧩 Pendientes <span class="badge" id="u-pend-badge" style="display:none">0</span></button>
         <button class="u-item" onclick="cerrarMenuU(); cambiarTema()">◐ Cambiar tema <span class="k" id="u-tema">—</span></button>
-        <button class="u-item" onclick="cerrarMenuU(); abrirAtajos()">⌨️ Atajos de teclado <span class="k">/ j k n t</span></button>
+        <button class="u-item" onclick="cerrarMenuU(); abrirAtajos()">⌨️ Atajos de teclado <span class="k">/ n j k t</span></button>
         <a class="u-item" href="/precios" title="Planes y precios de Enfoque">💳 Precios</a>
         <a class="u-item peligro" href="/salir" title="Cierra la sesión en este navegador">⎋ Cerrar sesión</a>
       </div></span>
@@ -455,7 +460,10 @@
 <main>
   <div class="barra" id="barra"></div>
   <div class="qadd" id="qadd" style="display:none">
-    <input id="qadd-in" placeholder="Añade rápido: «llamar al fontanero mañana» — el texto de fecha se quita solo" onkeydown="if (event.key === 'Enter') crearQadd(); if (event.key === 'Escape') cerrarQadd()">
+    <div class="qadd-campo">
+      <input id="qadd-in" placeholder="Añade rápido: «llamar al fontanero mañana» — el texto de fecha se quita solo" oninput="preQadd()" onkeydown="if (event.key === 'Enter') crearQadd(); if (event.key === 'Escape') cerrarQadd()">
+      <div class="qadd-hint" id="qadd-hint"></div>
+    </div>
     <button class="bt pri" onclick="crearQadd()">Añadir</button>
     <button class="bt" onclick="cerrarQadd()" title="Cerrar (Esc)">✕</button>
   </div>
@@ -1205,7 +1213,7 @@ function onboardingHtml() {
       : 'Todavía no tienes tareas asignadas. Cuando Cristian te dé un proyecto en Asana, aparecerán aquí al momento. Pulsa «s» para buscar trabajo de tu equipo.'}</p>
     ${admin
       ? `<button class="bt pri" onclick="abrirNueva()">+ Añadir mi primera tarea</button>
-    <div style="color:var(--mut);font-size:12.5px;margin-top:12px">Pulsa <b>n</b> para nueva tarea · <b>/</b> para buscar · <b>?</b> para ver los atajos</div>`
+    <div style="color:var(--mut);font-size:12.5px;margin-top:12px">Pulsa <b>n</b> para alta rápida · <b>/</b> para buscar · <b>?</b> para ver los atajos</div>`
       : `<button class="bt" onclick="sincronizarAhora()">🔄 Sincronizar con Asana</button>
     <div style="color:var(--mut);font-size:12.5px;margin-top:12px">¿Sin tareas tras sincronizar? Pide proyectos a Cristian · <b>?</b> para ver los atajos</div>`}
   </div>`;
@@ -1512,6 +1520,16 @@ function abrirQadd() {
   setTimeout(() => i.focus(), 30);
 }
 function cerrarQadd() { $('#qadd').style.display = 'none'; }
+// mientras se escribe, avisa de la fecha detectada y de cómo quedará el título
+function preQadd() {
+  const raw = $('#qadd-in').value;
+  const hint = $('#qadd-hint');
+  const f = raw.trim() ? parseFechaNatural(raw) : null;
+  if (!f) { hint.innerHTML = ''; return; }
+  const nombre = (sinFraseFecha(raw, f) || raw).trim();
+  const d = new Date(f.iso + 'T12:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+  hint.innerHTML = `📅 <b>${esc(d)}</b> · título: «${esc(nombre)}»`;
+}
 async function crearQadd() {
   const raw = $('#qadd-in').value.trim();
   if (!raw) { $('#qadd-in').focus(); return; }
@@ -1798,7 +1816,7 @@ function pedirNota(titulo, placeholder) {
   });
 }
 function abrirAtajos() {
-  const ATAJOS = [['/', 'Buscar'], ['j / k', 'Bajar / subir por la lista y el tablero'], ['Enter', 'Abrir ficha de la fila o tarjeta marcada'], ['x', 'Marcar la selección como hecha'], ['s', 'Sincronizar con Asana'], ['n', 'Nueva tarea'], ['a', 'Abrir avisos'], ['t', 'Alternar lista / tablero'], ['Ctrl/⌘ + Enter', 'Enviar comentario'], ['Esc', 'Cerrar ficha, modal o menú']];
+  const ATAJOS = [['/', 'Buscar'], ['j / k', 'Bajar / subir por la lista y el tablero'], ['Enter', 'Abrir ficha de la fila o tarjeta marcada'], ['x', 'Marcar la selección como hecha'], ['s', 'Sincronizar con Asana'], ['n', 'Alta rápida: una línea con fecha natural'], ['a', 'Abrir avisos'], ['t', 'Alternar lista / tablero'], ['Ctrl/⌘ + Enter', 'Enviar comentario'], ['Esc', 'Cerrar ficha, modal o menú']];
   $('#atajos').innerHTML = `
     <div class="cfg-cab"><h2>Atajos de teclado</h2><button class="ic" onclick="cerrarAtajos()" title="Cerrar">✕</button></div>
     <div class="cfg-sec">${ATAJOS.map(([k, v]) => `<div class="cfg-fila"><div class="desc">${v}</div><span class="kcap">${k}</span></div>`).join('')}</div>`;
