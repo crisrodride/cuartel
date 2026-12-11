@@ -375,6 +375,21 @@ try {
   await page.screenshot({ path: '/tmp/ui-atajos.png' });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
+  // ---- pendientes de lanzamiento: huecos del propio Enfoque dentro de la app ----
+  await page.click('#u-av');
+  await page.waitForTimeout(250);
+  ok('menú de usuario: entrada de Pendientes (admin)', await page.isVisible('#u-pendientes'));
+  await page.click('#u-menu .u-item:has-text("Pendientes")');
+  await page.waitForTimeout(600);
+  ok('pendientes: sección visible en los ajustes', await page.isVisible('#cfg-pendientes'));
+  const pendTxt = (await page.textContent('#cfg-pend-lista')) || '';
+  ok('pendientes: lista con huecos de configuración', pendTxt.includes('Stripe') || pendTxt.includes('proyectos'), pendTxt.slice(0, 120));
+  ok('pendientes: cada fila dice dónde se arregla', (await page.locator('#cfg-pendientes .pend-fila .donde').count()) >= 1);
+  ok('pendientes: badge en el menú de usuario', (await page.locator('#u-pend-badge').count()) === 1);
+  await page.screenshot({ path: '/tmp/ui-pendientes.png' });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  ok('pendientes: Esc cierra', !(await page.evaluate(() => document.querySelector('#cfg').classList.contains('on'))));
   // ---- resumen SIN recuadro: planas y sin scroll interno ----
   await page.click('#pest button:has-text("Resumen")');
   await page.waitForTimeout(500);

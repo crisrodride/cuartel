@@ -296,6 +296,28 @@ function cuadranteDeSec(sec) {
 const esAsignado = (u, t) => (u.asana || []).some((n) => (t.asignado || '').toLowerCase().includes(String(n).toLowerCase()));
 const visible = (u, t) => u.vista !== 'limitada' || esAsignado(u, t) || (u.proyectos || []).some((p) => esProyecto(t, p));
 
+// ---------- pendientes del producto (lo que falta por configurar, dentro de la propia app) ----------
+// No son tareas de Asana: son huecos del propio Enfoque. Se calculan en el servidor porque
+// dependen de cosas que el navegador no ve (si hay clave de Stripe, si hay webhook, si el
+// usuario limitado tiene proyectos). El admin los ve en Ajustes → «Pendientes de lanzamiento».
+function pendientesProducto() {
+  const out = [];
+  const url = (CFG.publicUrl || 'https://matriz.solvex.works').replace(/\/$/, '');
+  // 1. claves de Stripe: sin sk_ no se cobra; sin whsec_ el webhook no se puede verificar
+  if (!STRIPE_SECRET) out.push({ id: 'stripe-secret', titulo: 'Poner la clave real de Stripe', detalle: 'Hoy hay un secret de prueba en data/stripe.json. Falta pegar el sk_test_ (o sk_live_) para poder cobrar de verdad.', donde: 'data/stripe.json' });
+  else if (/ENFOQUE_PRUEBA|sk_test_0{5,}/.test(STRIPE_SECRET)) out.push({ id: 'stripe-secret', titulo: 'Cambiar el secret de prueba por el real', detalle: 'El placeholder sk_test_ENFOQUE_PRUEBA… ya permite probar el checkout de punta a punta, pero no cobra. Pega el sk_test_ real cuando vayas a cobrar.', donde: 'data/stripe.json' });
+  if (!STRIPE_WH) out.push({ id: 'stripe-webhook', titulo: 'Registrar el webhook de Stripe y pegar el whsec_', detalle: `Crea el endpoint ${url}/webhook/stripe en Stripe (evento checkout.session.completed) y pega el whsec_ en data/stripe.json. Sin él, el servidor acepta eventos sin firmar: sirve para probar, no para producción.`, donde: 'data/stripe.json' });
+  // 2. usuarios limitados sin proyectos: entran y no ven nada
+  const sinProy = USERS.filter((u) => !u.admin && u.vista !== 'completa' && !(u.proyectos || []).length);
+  if (sinProy.length) out.push({ id: 'usuarios-proyectos', titulo: `Asignar proyectos a ${sinProy.length === 1 ? 'la persona' : 'las personas'} que entra${sinProy.length === 1 ? '' : 'n'} limitada${sinProy.length === 1 ? '' : 's'}`, detalle: sinProy.map((u) => `@${u.id} (${u.nombre})`).join(', ') + ' ya pueden entrar, pero no ven ninguna tarea hasta que le pongas proyectos. Se hace en Equipo → su fila.', donde: 'Equipo' });
+  // 3. la sync falla de forma repetida
+  const errSync = getMeta('last_sync_error');
+  if (errSync) out.push({ id: 'sync-error', titulo: 'La última sincronización falló', detalle: String(errSync).slice(0, 200), donde: '/' });
+  // 4. el token de Asana no es el real (modo demo o token de prueba)
+  if (fuente.modo !== 'real') out.push({ id: 'asana-token', titulo: 'Poner el token real de Asana', detalle: 'Ahora mismo el panel trabaja en modo ' + fuente.modo + ': los datos son de ejemplo. Pega el PAT en data/token.txt para trabajar con tu Asana de verdad.', donde: 'data/token.txt' });
+  return out;
+}
+
 // ---------- planes y Stripe (cobro de verdad: Checkout + webhook) ----------
 // Precios fijos por plan (centimos EUR). El admin puede tener plan gratis (lo activa por código).
 const PLANES = {
@@ -671,6 +693,14 @@ const server = await import('node:http').then(({ createServer }) => createServer
       guardarUsuarios();
       const exp = Date.now() + 30 * 864e5;
       return send(res, 302, '', 'text/plain', { 'Set-Cookie': `matriz=${firm(usuario, exp)}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`, Location: '/' });
+    }
+
+    // ---------- pendientes del producto (lo que falta por configurar) ----------
+    // Solo el admin: son huecos del propio Enfoque (claves de Stripe, usuarios sin proyectos,
+    // sync rota), no tareas de Asana. Se muestran en Ajustes → «Pendientes de lanzamiento».
+    if (p === '/api/pendientes' && req.method === 'GET') {
+      if (!usuarioActual(req)?.admin) return send(res, 403, { error: 'solo el admin ve los pendientes' });
+      return send(res, 200, { pendientes: pendientesProducto() });
     }
 
     // ---------- administración de usuarios (solo el admin): deja de editarse data/usuarios.json a mano ----------
