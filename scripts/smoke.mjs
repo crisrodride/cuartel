@@ -163,6 +163,12 @@ try {
   const notifs = await get('http://localhost:8881/api/notificaciones');
   check('GET /api/notificaciones devuelve lista', Array.isArray(notifs.notificaciones), JSON.stringify(notifs));
   check('notificación apunta a una tarea con gid', (notifs.notificaciones || []).every((n) => n.tarea_gid), JSON.stringify(notifs.notificaciones));
+  // ---- comentarios recientes del espejo local (la fuente de avisos que sí funciona con el token real) ----
+  await post(`http://localhost:8881/api/tarea/${ge}/comentarios`, { texto: 'avísame cuando esté' });
+  const rec = await get('http://localhost:8881/api/comentarios/recientes');
+  check('GET /api/comentarios/recientes devuelve lista', Array.isArray(rec.notificaciones), JSON.stringify(rec));
+  check('el comentario recién hecho sale como aviso', (rec.notificaciones || []).some((n) => n.tarea_gid === ge && /avísame/.test(n.texto || '')), JSON.stringify(rec.notificaciones));
+  check('todo aviso de comentarios apunta a una tarea con gid', (rec.notificaciones || []).every((n) => n.tarea_gid), JSON.stringify(rec.notificaciones));
   const pr = (v) => { try { return JSON.parse(v || '[]'); } catch { return []; } };
   await post(`http://localhost:8881/api/tarea/${ge}/responsables`, { responsables: ['Eric', 'Ana', 'Eric', ''] });
   b = await get('http://localhost:8881/api/board');

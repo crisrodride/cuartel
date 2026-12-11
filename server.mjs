@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS tareas (
   proyecto TEXT, proyecto_gid TEXT, seccion TEXT,
   asignado TEXT, due TEXT, completed INTEGER DEFAULT 0, actualizado TEXT
 );
+CREATE TABLE IF NOT EXISTS comentarios (
+  gid TEXT PRIMARY KEY, task_gid TEXT, texto TEXT, quien TEXT, cuando TEXT
+);
 CREATE TABLE IF NOT EXISTS decisiones (
   gid TEXT PRIMARY KEY, nombre TEXT, decision TEXT, nota TEXT, resuelta_en TEXT
 );
@@ -908,7 +911,14 @@ const server = await import('node:http').then(({ createServer }) => createServer
       const q = usuarioActual(req);
       const t = String(texto).trim();
       // el token de Asana es de Cristian: si comenta otro, su nombre va en el texto para no perder la autoría
-      await fuente.addStory(m[1], q && !q.admin ? `${q.nombre}: ${t}` : t);
+      const textoAsana = q && !q.admin ? `${q.nombre}: ${t}` : t;
+      await fuente.addStory(m[1], textoAsana);
+      // espejo local: la bandeja de avisos lee de aquí (la API pública de Asana no expone /notifications con este token)
+      try {
+        const sgid = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        db.prepare('INSERT INTO comentarios (gid, task_gid, texto, quien, cuando) VALUES (?,?,?,?,?)')
+          .run(sgid, m[1], textoAsana, q?.nombre || 'Alguien', new Date().toISOString());
+      } catch {}
       return send(res, 200, { ok: true });
     }
     // notificaciones reales de Asana (task_stories / activity del token): comentarios y menciones
@@ -924,6 +934,19 @@ const server = await import('node:http').then(({ createServer }) => createServer
           tarea: s.entity?.resource?.name || null,
           tarea_gid: s.entity?.resource?.gid || null,
         })).filter((x) => x.tarea_gid),
+      });
+    }
+    // comentarios recientes del espejo local, como avisos (la API pública no trae /notifications con este token)
+    if (p === '/api/comentarios/recientes' && req.method === 'GET') {
+      const u = usuarioActual(req) || ADMIN;
+      const filas = db.prepare(`SELECT c.gid, c.task_gid, c.texto, c.quien, c.cuando, t.nombre, t.asignado
+        FROM comentarios c LEFT JOIN tareas t ON t.gid = c.task_gid
+        WHERE t.gid IS NOT NULL ORDER BY c.cuando DESC LIMIT 40`).all().filter((r) => visible(u, r));
+      return send(res, 200, {
+        notificaciones: filas.map((r) => ({
+          gid: r.gid, leida: false, cuando: r.cuando, quien: r.quien, texto: r.texto,
+          tarea: r.nombre || null, tarea_gid: r.task_gid,
+        })),
       });
     }
     // dependencias (campo Enfoque): «depende de» como lista de gids; sustituye la anterior

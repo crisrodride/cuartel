@@ -557,7 +557,12 @@ const guardar = () => localStorage.setItem('enfoque-a', JSON.stringify(ST));
 
 async function cargar() { B = await api('/api/board'); if ($('#quien')) $('#quien').textContent = B.quien ? '· ' + B.quien : ''; pintar(); pintaUsuario(); if (B.usuario && B.usuario.admin) cargarPlantillas(); cargarNotifs(); }
 async function cargarNotifs() {
-  try { const r = await api('/api/notificaciones'); NOTIFS = Array.isArray(r.notificaciones) ? r.notificaciones : []; } catch { NOTIFS = []; }
+  try {
+    // /api/notificaciones (Asana real) y /api/comentarios/recientes (espejo local) se combinan
+    const [a, b] = await Promise.allSettled([api('/api/notificaciones'), api('/api/comentarios/recientes')]);
+    const de = (r) => (r.status === 'fulfilled' && Array.isArray(r.value.notificaciones)) ? r.value.notificaciones : [];
+    NOTIFS = [...de(a), ...de(b)].filter((n) => n.tarea_gid);
+  } catch { NOTIFS = []; }
   pintaBadge();
 }
 // ---- plantillas de tareas (recetarios propios) ----
@@ -1388,7 +1393,7 @@ function avisosDe(B) {
 // notificaciones reales de Asana (comentarios y menciones), no leídas
 function notifsDe() { return (NOTIFS || []).filter((n) => !n.leida && n.tarea_gid); }
 function avisosAsana() {
-  return notifsDe().map((n) => ({ tipo: 'asana', gid: n.tarea_gid, icono: '💬', titulo: n.tarea || 'Tarea', detalle: `${n.quien || 'Alguien'} · ${haceCuanto(n.cuando)}` }));
+  return notifsDe().map((n) => ({ tipo: 'asana', gid: n.tarea_gid, icono: '💬', titulo: n.tarea || 'Tarea', detalle: `${n.quien || 'Alguien'}${n.texto ? ': ' + n.texto : ''} · ${haceCuanto(n.cuando)}` }));
 }
 function cuentaAvisos() { return avisosDe(B).length + avisosAsana().length; }
 function abrirBuzon() {
