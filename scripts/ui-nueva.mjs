@@ -88,6 +88,23 @@ try {
   await page.waitForTimeout(150);
   const hintQ = await page.textContent('#qadd-hint');
   ok('alta rápida: hint con la fecha detectada y el título limpio', /📅/.test(hintQ) && hintQ.includes('Pagar la luz'), String(hintQ));
+
+  // el proyecto de la rápida se elige en su propia barra: se crea en el elegido y se recuerda
+  await page.fill('#qadd-in', 'Tarea en proyecto elegido');
+  await page.evaluate(() => {
+    const sel = document.querySelector('#qadd-proy');
+    const otro = [...sel.options].map((o) => o.value).find((n) => n && n !== sel.value) || sel.value;
+    sel.value = otro;
+    sel.dispatchEvent(new Event('change'));
+    window.__proyQ = otro;
+  });
+  const proyQ = await page.evaluate(() => window.__proyQ);
+  await page.keyboard.press('Enter');
+  const qOk = await page.waitForFunction((mm) => B.tareas.some((t) => t.nombre === 'Tarea en proyecto elegido' && t.proyecto === mm), proyQ, { timeout: 10000 }).then(() => true).catch(() => false);
+  ok('alta rápida: crea en el proyecto elegido en su barra', qOk, proyQ);
+  await page.waitForTimeout(300);
+  const ultQ = await page.evaluate(() => ST.ultProy === window.__proyQ);
+  ok('alta rápida: recuerda el proyecto elegido para la próxima', ultQ);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
 
@@ -96,6 +113,8 @@ try {
   await page.waitForSelector('#modal.on');
   const nOpts = await page.locator('#n-proy option').count();
   ok('select de proyectos con opciones', nOpts > 0, String(nOpts));
+  const pre = await page.evaluate(() => ({ sel: document.querySelector('#n-proy').value, ult: ST.ultProy }));
+  ok('modal precarga el último proyecto usado', !!pre.ult && pre.sel === pre.ult, JSON.stringify(pre));
   await page.fill('#n-nombre', 'tarea creada desde la UI');
   await page.fill('#n-fecha', '2026-12-28');
   await page.click('#n-ok');
@@ -179,6 +198,21 @@ try {
     return (d.subtasks || []).filter((s) => !s.completed).length;
   });
   ok('duplicar copia las subtareas cuando se aceptan', copiaSubs >= 1, 'subtasks de la copia: ' + copiaSubs);
+
+  // mover de proyecto desde la ficha: la miga tiene un selector (admin) y POST /proyecto lo aplica
+  await page.evaluate((gg) => abrirFicha(gg), g2);
+  await page.waitForSelector('#ficha.on .f-proy-mov');
+  const movOpts = await page.evaluate(() => [...document.querySelectorAll('#ficha-cuerpo .f-proy-mov option')].map((o) => o.value));
+  ok('ficha ofrece mover de proyecto (selector en la miga)', movOpts.length >= 2, String(movOpts.length));
+  const movSt = await page.evaluate(async (gg) => {
+    const otro = [...document.querySelectorAll('#ficha-cuerpo .f-proy-mov option')].map((o) => o.value).find((n) => n !== (B.tareas.find((t) => t.gid === gg) || {}).proyecto);
+    return await fetch(`/api/tarea/${gg}/proyecto`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ proyecto: otro }) }).then(async (r) => ({ status: r.status, json: await r.json(), otro }));
+  }, g2);
+  ok('POST /proyecto 200 y cambio real', movSt.status === 200 && movSt.json.cambio === true, JSON.stringify(movSt));
+  await page.waitForFunction((gg) => (B.tareas.find((t) => t.gid === gg) || {}).proyecto !== undefined, g2, { timeout: 8000 }).catch(() => {});
+  const proyFinal = await page.evaluate(async (gg) => { const d = await (await fetch(`/api/tarea/${gg}/detalle`)).json(); return d.tarea.proyecto; }, g2);
+  ok('la tarea queda en el proyecto nuevo', proyFinal === movSt.otro, `espejo=${proyFinal} esperado=${movSt.otro}`);
+
   await page.evaluate(() => cerrarFicha());
   // ---- plantillas: menú, creación con subtareas y fecha escalonada ----
   await page.evaluate(() => { cerrarFicha(); });

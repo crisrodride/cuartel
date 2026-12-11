@@ -25,6 +25,7 @@
   .qadd input:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 16%, transparent); }
   .qadd-campo { position: relative; flex: 1; min-width: 180px; display: flex; }
   .qadd-campo input { min-width: 0; }
+  .qadd select { height: 36px; max-width: 160px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 8px; font: inherit; font-size: 13px; color: var(--tx); }
   .qadd-hint { position: absolute; left: 12px; right: 12px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
   .qadd-hint:empty { display: none; }
   .qadd-hint b { color: var(--tx); font-weight: 600; }
@@ -209,6 +210,8 @@
   .f-cab { display: flex; align-items: flex-start; gap: 10px; padding: 13px 14px 11px; border-bottom: 1px solid var(--borde); position: sticky; top: 0; background: var(--sup); z-index: 3; }
   .f-titwrap { flex: 1; min-width: 0; }
   .f-migas { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--mut); margin-bottom: 5px; flex-wrap: wrap; }
+  .f-proy-mov { border: 0; background: none; font: inherit; color: inherit; font-size: 11px; cursor: pointer; max-width: 130px; padding: 0 2px; }
+  .f-proy-mov:hover { color: var(--acento); }
   .f-migas .flecha { opacity: .5; }
   #f-titulo { outline: none; border-radius: 7px; padding: 1px 5px; margin-left: -5px; cursor: text; }
   #f-titulo:hover { background: var(--sup2); }
@@ -490,6 +493,7 @@
       <input id="qadd-in" placeholder="Añade rápido: «llamar al fontanero mañana» — el texto de fecha se quita solo" oninput="preQadd()" onkeydown="if (event.key === 'Enter') crearQadd(); if (event.key === 'Escape') cerrarQadd()">
       <div class="qadd-hint" id="qadd-hint"></div>
     </div>
+    <select id="qadd-proy" title="Proyecto donde se crea la tarea rápida (por defecto, el del filtro activo)" onchange="ST.ultProy = this.value; guardar()"></select>
     <button class="bt pri" onclick="crearQadd()">Añadir</button>
     <button class="bt" onclick="cerrarQadd()" title="Cerrar (Esc)">✕</button>
   </div>
@@ -1407,7 +1411,7 @@ async function pintarFicha() {
   $('#ficha-cuerpo').innerHTML = `
     <div class="f-cab">
       <div class="f-titwrap">
-        <div class="f-migas">${chipProy(t.proyecto)}<span class="flecha">›</span><span>${esc(t.seccion || 'sin sección')}</span></div>
+        <div class="f-migas">${chipProy(t.proyecto)}<span class="flecha">›</span><span>${esc(t.seccion || 'sin sección')}</span>${B?.usuario?.admin ? `<select class="f-proy-mov" title="Mover a otro proyecto" onchange="cambiaProyecto(this.value)">${[...new Set([...(B.proyectos || []).map((p) => p.nombre), ...B.tareas.map((x) => x.proyecto)].filter(Boolean))].map((n) => `<option ${n === t.proyecto ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}</div>
         <h2 id="f-titulo" contenteditable="true" spellcheck="false" title="Clic para renombrar · Enter guarda" onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur(); }" onpaste="event.preventDefault(); document.execCommand('insertText', false, event.clipboardData.getData('text'))">${esc(t.nombre)}</h2>
       </div>
       <div class="f-tools"><button class="ic" onclick="copiarEnlaceFicha()" title="Copiar enlace directo a esta ficha">🔗</button><button class="ic" onclick="duplicarFicha()" title="Duplicar título, fecha y notas (pregunta si lleva subtareas)">⧉</button><a class="ic" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a><button class="ic" onclick="cerrarFicha()" title="Cerrar (Esc)">✕</button></div>
@@ -1477,6 +1481,7 @@ async function duplicarFicha() {
       && confirm(`«${FICHA_T.nombre}» tiene ${subs.length} subtarea${subs.length > 1 ? 's' : ''} sin terminar.\n\nOK = copiar también las subtareas\nCancelar = duplicar solo título y fecha`);
   } catch { /* si el detalle falla, se duplica lo de siempre y se avisa abajo */ }
   try {
+    if (FICHA_T.proyecto && ST.ultProy !== FICHA_T.proyecto) { ST.ultProy = FICHA_T.proyecto; guardar(); }
     const r = await api('/api/tareas', { method: 'POST', body: JSON.stringify({ nombre: FICHA_T.nombre + ' (copia)', proyecto: FICHA_T.proyecto, seccion: FICHA_T.seccion || null, due: FICHA_T.due || null }) });
     const avisos = [];
     try {
@@ -1521,6 +1526,15 @@ function mostrarEnlace(titulo, url) {
   document.body.append(fondo);
   const inp = fondo.querySelector('.nota-in');
   setTimeout(() => { inp.focus(); inp.select(); }, 30);
+}
+async function cambiaProyecto(proy) {
+  if (!FICHA || !proy) return;
+  try {
+    const r = await api(`/api/tarea/${FICHA}/proyecto`, { method: 'POST', body: JSON.stringify({ proyecto: proy }) });
+    if (!r.cambio) { toast('Ya estaba en ' + proy); return; }
+    toast('Movida a ' + proy + ' ✓');
+    await cargar(); if (FICHA) await pintarFicha();
+  } catch (e) { toast('Error: ' + e.message); await pintarFicha().catch(() => {}); }
 }
 async function cambiaFecha(v) {
   try { await api(`/api/tarea/${FICHA}/fecha`, { method: 'POST', body: JSON.stringify({ due: v }) }); toast(v ? 'Fecha: ' + v : 'Fecha quitada'); await cargar(); if (FICHA) await pintarFicha(); }
@@ -1602,6 +1616,10 @@ function abrirNueva() {
   if (!B || !B.usuario || !B.usuario.admin) return toast('Solo el admin crea tareas (el token de Asana es suyo)');
   const proys = [...new Set([...(B.proyectos || []).map((p) => p.nombre), ...B.tareas.map((t) => t.proyecto)].filter(Boolean))];
   $('#n-proy').innerHTML = proys.map((p) => `<option>${esc(p)}</option>`).join('');
+  // precarga el último proyecto usado (o el del filtro activo) en vez de dejar el primero por defecto
+  const ult = ST.ultProy && proys.includes(ST.ultProy) ? ST.ultProy
+    : FILT.proy && proys.find((n) => n.toLowerCase() === FILT.proy.trim().toLowerCase());
+  if (ult) $('#n-proy').value = ult;
   // las secciones propuestas son las reales del proyecto elegido, no las de todo el workspace
   pintaSeccNueva($('#n-proy').value);
   $('#n-nombre').value = ''; $('#n-secc').value = ''; $('#n-fecha').value = ''; $('#n-hint').innerHTML = '';
@@ -1615,9 +1633,19 @@ function cerrarNueva() { $('#modal-fondo').classList.remove('on'); $('#modal').c
 // necesita elegir proyecto y sección a mano.
 function abrirQadd() {
   if (!B || !B.usuario || !B.usuario.admin) return toast('Solo el admin crea tareas (el token de Asana es suyo)');
+  pintaProyQadd();
   $('#qadd').style.display = 'flex';
   const i = $('#qadd-in'); i.value = '';
   setTimeout(() => i.focus(), 30);
+}
+// proyectos de la barra rápida: si hay filtro de proyecto activo, ese; si no, el último usado (ST.ultProy)
+function pintaProyQadd() {
+  const nombres = [...new Set([...(B.proyectos || []).map((p) => p.nombre), ...B.tareas.map((t) => t.proyecto)].filter(Boolean))];
+  const ult = ST.ultProy && nombres.includes(ST.ultProy) ? ST.ultProy
+    : FILT.proy && nombres.find((n) => n.toLowerCase() === FILT.proy.trim().toLowerCase());
+  const sel = $('#qadd-proy');
+  sel.innerHTML = nombres.map((n) => `<option>${esc(n)}</option>`).join('');
+  sel.value = ult || nombres[0] || '';
 }
 function cerrarQadd() { $('#qadd').style.display = 'none'; }
 // mientras se escribe, avisa de la fecha detectada y de cómo quedará el título
@@ -1636,8 +1664,9 @@ async function crearQadd() {
   const f = parseFechaNatural(raw);
   const nombre = (f ? sinFraseFecha(raw, f) : raw) || raw;
   const due = f ? f.iso : null;
-  // va al primer proyecto del board (el del token); la ficha permite cambiarlo después
-  const proy = (B.proyectos || [])[0]?.nombre || null;
+  // proyecto elegido en la barra (por defecto el del filtro activo); se recuerda para la próxima
+  const proy = $('#qadd-proy').value || (B.proyectos || [])[0]?.nombre || null;
+  if (proy && ST.ultProy !== proy) { ST.ultProy = proy; guardar(); }
   const btn = $('#qadd .bt.pri'); btn.disabled = true;
   try {
     const r = await api('/api/tareas', { method: 'POST', body: JSON.stringify({ nombre, proyecto: proy, seccion: null, due }) });
@@ -1661,7 +1690,9 @@ async function crearNueva() {
   const due = auto ? f.iso : ($('#n-fecha').value || null);
   const btn = $('#n-ok'); btn.disabled = true;
   try {
-    const r = await api('/api/tareas', { method: 'POST', body: JSON.stringify({ nombre, proyecto: $('#n-proy').value, seccion: $('#n-secc').value.trim() || null, due }) });
+    const proyN = $('#n-proy').value;
+    const r = await api('/api/tareas', { method: 'POST', body: JSON.stringify({ nombre, proyecto: proyN, seccion: $('#n-secc').value.trim() || null, due }) });
+    if (proyN && ST.ultProy !== proyN) { ST.ultProy = proyN; guardar(); }
     cerrarNueva(); toast('Tarea creada: ' + nombre); await cargar();
     if (r.gid && !B.tareas.some((t) => t.gid === r.gid)) setTimeout(() => cargar().catch(() => {}), 3500); // si aún no ha llegado de Asana, reintenta solo
   } catch (e) {
