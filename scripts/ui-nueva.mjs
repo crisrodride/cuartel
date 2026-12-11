@@ -1,12 +1,25 @@
 // ui-nueva.mjs — verificación UI real (Chromium) de: botón + Tarea, modal de creación,
 // atajo 'n', badge 🔒 de bloqueada y sección de dependencias en la ficha.
 // Requiere mock-asana + server de test levantados (ver README / comando en el commit).
-import { chromium } from '/workspace/constructor/proyectos/vinted-ledger/node_modules/playwright-core/index.mjs';
+// playwright-core se busca en varios sitios: en el DGX vive en /workspace, en el portátil
+// en ~/Proyectos. La primera ruta que exista gana; PW_PATH la fuerza desde fuera.
+import { existsSync } from 'node:fs';
+const PW_CANDIDATOS = [
+  process.env.PW_PATH,
+  '/workspace/constructor/proyectos/vinted-ledger/node_modules/playwright-core/index.mjs',
+  process.env.HOME + '/Proyectos/clinicas/node_modules/playwright-core/index.mjs',
+  process.env.HOME + '/Proyectos/vinted-ledger/node_modules/playwright-core/index.mjs',
+].filter(Boolean);
+const pw = PW_CANDIDATOS.find((p) => existsSync(p));
+if (!pw) throw new Error('no hay playwright-core; define PW_PATH=/ruta/al/playwright-core/index.mjs');
+const { chromium } = await import(pw);
 
 const CH = process.env.HOME + '/.local/chromelibs';
-process.env.LD_LIBRARY_PATH = [CH + '/usr/lib/aarch64-linux-gnu', CH + '/lib/aarch64-linux-gnu', process.env.LD_LIBRARY_PATH].filter(Boolean).join(':');
-process.env.FONTCONFIG_FILE = process.env.HOME + '/.local/fontsconf/fonts.conf';
-process.env.FONTCONFIG_PATH = process.env.HOME + '/.local/fontsconf';
+if (existsSync(CH)) {
+  process.env.LD_LIBRARY_PATH = [CH + '/usr/lib/aarch64-linux-gnu', CH + '/lib/aarch64-linux-gnu', process.env.LD_LIBRARY_PATH].filter(Boolean).join(':');
+  process.env.FONTCONFIG_FILE = process.env.HOME + '/.local/fontsconf/fonts.conf';
+  process.env.FONTCONFIG_PATH = process.env.HOME + '/.local/fontsconf';
+}
 
 const BASE = process.env.BASE_URL || 'http://localhost:8883';
 const U = process.env.UI_USUARIO || 'carda';
@@ -80,7 +93,7 @@ try {
   await page.waitForSelector('#ficha.on');
   await page.waitForTimeout(500);
   const txtFicha = await page.locator('#ficha-cuerpo').innerText();
-  ok('ficha con sección Dependencias', txtFicha.toUpperCase().includes('DEPENDENCIAS · CUARTEL'));
+  ok('ficha con sección Dependencias', txtFicha.toUpperCase().includes('DEPENDENCIAS · ENFOQUE'));
   ok('chip de la dependencia en la ficha', txtFicha.includes('🔒') && !txtFicha.includes('Sin dependencias'));
   const nChips = await page.locator('#ficha-cuerpo .rchip').count();
   await page.screenshot({ path: '/tmp/ui-nueva-ficha.png' });
@@ -95,16 +108,16 @@ try {
   await page.waitForTimeout(300);
   await page.evaluate(() => { ST.vista = 'todas'; ST.soloMias = false; ST.filtro = 'todas'; guardar(); pintar(); });
   await page.waitForTimeout(400);
-  ok('chips de fecha visibles', (await page.locator('.chip-f').count()) === 4);
+  ok('chips de fecha visibles', (await page.locator('#barra .chips .chip-f').count()) === 4);
   const nTodas = await page.locator('.fila:not(.cab):not(.proy)').count();
-  await page.click('.chip-f:has-text("Vencidas")');
+  await page.click('#barra .chips .chip-f:has-text("Vencidas")');
   await page.waitForTimeout(400);
   const nVenc = await page.locator('.fila:not(.cab):not(.proy)').count();
   ok('filtro vencidas reduce la lista', nVenc <= nTodas && (await page.locator('.chip-f.on').innerText()) === 'Vencidas', nTodas + '->' + nVenc);
-  await page.click('.chip-f:has-text("7 días")');
+  await page.click('#barra .chips .chip-f:has-text("7 días")');
   await page.waitForTimeout(400);
   ok('filtro 7 días aplicado', (await page.locator('.chip-f.on').innerText()) === '7 días');
-  await page.click('.chip-f:has-text("Todas")');
+  await page.click('#barra .chips .chip-f:has-text("Todas")');
   await page.waitForTimeout(400);
 
   // duplicar desde la ficha (⧉) -> crea «(copia)» en Asana-mock y abre su ficha
@@ -441,7 +454,7 @@ try {
     const prec = await pg2.textContent('body');
     ok('precios: pública sin login con 3 planes', prec.includes('Solo') && prec.includes('Pro') && prec.includes('Equipo') && prec.includes('9') && prec.includes('19'));
     await pg2.goto(BASE + '/login', { waitUntil: 'domcontentloaded' });
-    ok('login: tarjeta con marca y eslogan', ((await pg2.textContent('body')) || '').includes('matriz de tareas'));
+    ok('login: tarjeta con marca y eslogan', ((await pg2.textContent('body')) || '').includes('panel de prioridades'));
     await pg2.fill('input[name=usuario]', 'carda');
     await pg2.fill('input[name=clave]', 'no-es-la-clave');
     await pg2.click('button');
