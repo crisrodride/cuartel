@@ -466,7 +466,7 @@
 <div id="buzon"></div>
 <div id="selbar" style="display:none">
   <span id="selbar-n">0</span>
-  <button class="bt pri" onclick="selHechas()" title="Marcar todas como hechas">✓ Hechas</button>
+  <button id="selbar-lote" class="bt pri" onclick="selHechas()" title="Marcar todas como hechas">✓ Hechas</button>
   <button class="bt" onclick="selFecha(0)" title="Poner fecha de hoy a todas">Hoy</button>
   <button class="bt" onclick="selFecha(1)" title="Mañana">Mañana</button>
   <button class="bt" onclick="selFecha(7)" title="+1 semana">+1 sem</button>
@@ -887,21 +887,29 @@ function pintaSel() {
   if (SEL.size) $('#selbar-n').textContent = SEL.size + ' seleccionada' + (SEL.size > 1 ? 's' : '');
 }
 function limpiarSel() { SEL.clear(); pintaSel(); }
+// el lote marca todas como hechas una a una y avisa si alguna falla: antes el fallo se tragaba
+// en silencio y «3 hechas» podía ser en realidad «3 de 5»
 async function selHechas() {
   const gids = [...SEL];
-  let ok = 0;
+  let ok = 0; const fails = [];
   for (const gid of gids) {
-    try { await completarTarea(gid); ok++; } catch { /* sigue con las demás */ }
+    try { await completarTarea(gid); ok++; } catch { fails.push(gid); }
   }
-  limpiarSel(); toast(ok + ' hecha' + (ok > 1 ? 's' : '') + ' ✓'); await cargar();
+  limpiarSel();
+  if (fails.length) toast(`${ok} hecha${ok === 1 ? '' : 's'} · ${fails.length} no se pudo`);
+  else toast(ok + ' hecha' + (ok > 1 ? 's' : '') + ' ✓');
+  await cargar();
 }
 async function selFecha(dias) {
   const v = dias === '' ? '' : diaISO(dias);
-  let ok = 0;
+  let ok = 0; const fails = [];
   for (const gid of SEL) {
-    try { await api(`/api/tarea/${gid}/fecha`, { method: 'POST', body: JSON.stringify({ due: v }) }); ok++; } catch { /* sigue */ }
+    try { await api(`/api/tarea/${gid}/fecha`, { method: 'POST', body: JSON.stringify({ due: v }) }); ok++; } catch { fails.push(gid); }
   }
-  limpiarSel(); toast(ok + ' con fecha ' + (v || 'quitada')); await cargar();
+  limpiarSel();
+  if (fails.length) toast(`${ok} con fecha ${v || 'quitada'} · ${fails.length} no se pudo`);
+  else toast(ok + ' con fecha ' + (v || 'quitada'));
+  await cargar();
 }
 function fila(t) {
   const foco = B.top3.includes(t.gid) ? '<span class="foco">FOCO</span>' : '';
@@ -1513,15 +1521,17 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'a') { e.preventDefault(); abrirBuzon(); return; }
   if (e.key === 't' && MODO_TAB.includes(ST.vista)) { e.preventDefault(); setModo(ST.modo === 'tablero' ? 'lista' : 'tablero'); return; }
   if (e.key === 'j' || e.key === 'k') { e.preventDefault(); moverSel(e.key === 'j' ? 1 : -1); return; }
-  if (e.key === 'Enter') { const s = $('.fila.sel'); if (s) abrirFicha(s.dataset.gid); }
+  if (e.key === 'Enter') { const s = $('.fila.sel, .kcard.sel'); if (s) abrirFicha(s.dataset.gid); }
+  if (e.key === 'x' && SEL.size) { e.preventDefault(); selHechas(); } // la casilla de la selección, con teclado
 });
 function moverSel(d) {
-  const filas = [...document.querySelectorAll('.tabla .fila')].filter((f) => f.dataset.gid);
+  const filas = [...document.querySelectorAll('.tabla .fila, .tabla .kcard')].filter((f) => f.dataset.gid);
   if (!filas.length) return;
   const previo = filas.findIndex((f) => f.classList.contains('sel'));
   filas.forEach((f) => f.classList.remove('sel'));
   const i = previo < 0 ? (d > 0 ? 0 : filas.length - 1) : Math.max(0, Math.min(filas.length - 1, previo + d));
   filas[i].classList.add('sel'); filas[i].scrollIntoView({ block: 'nearest' });
+  filas[i].dataset.kbSel = '1'; // para que el Enter sepa que es navegación de teclado, no selección vieja
 }
 // ---- menú de usuario + modal de ajustes + atajos ----
 function pintaUsuario() {
@@ -1686,7 +1696,7 @@ function pintaBadge() {
   const item = $('#u-buzon'); if (item) item.style.display = '';
 }
 function abrirAtajos() {
-  const ATAJOS = [['/', 'Buscar'], ['j / k', 'Bajar / subir por la lista'], ['Enter', 'Abrir ficha de la fila marcada'], ['s', 'Sincronizar con Asana'], ['n', 'Nueva tarea'], ['a', 'Abrir avisos'], ['t', 'Alternar lista / tablero'], ['Ctrl/⌘ + Enter', 'Enviar comentario'], ['Esc', 'Cerrar ficha, modal o menú']];
+  const ATAJOS = [['/', 'Buscar'], ['j / k', 'Bajar / subir por la lista y el tablero'], ['Enter', 'Abrir ficha de la fila o tarjeta marcada'], ['x', 'Marcar la selección como hecha'], ['s', 'Sincronizar con Asana'], ['n', 'Nueva tarea'], ['a', 'Abrir avisos'], ['t', 'Alternar lista / tablero'], ['Ctrl/⌘ + Enter', 'Enviar comentario'], ['Esc', 'Cerrar ficha, modal o menú']];
   $('#atajos').innerHTML = `
     <div class="cfg-cab"><h2>Atajos de teclado</h2><button class="ic" onclick="cerrarAtajos()" title="Cerrar">✕</button></div>
     <div class="cfg-sec">${ATAJOS.map(([k, v]) => `<div class="cfg-fila"><div class="desc">${v}</div><span class="kcap">${k}</span></div>`).join('')}</div>`;
