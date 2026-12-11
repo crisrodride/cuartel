@@ -1221,9 +1221,22 @@ function pintar() {
   const bn = $('#btn-nueva'); if (bn) bn.style.display = B.usuario && B.usuario.admin ? '' : 'none';
   pestanas(); barra(); pintarTabla(); pintaBadge(); pintaSel();
 }
+// optimista: la fila se tacha al instante y sale de la lista; si el servidor falla, se deshace.
+// (el .chk es solo la casilla; la clase va en la fila para que se vea el tachado, no un tick flotando)
 async function hecha(gid, el) {
   el.classList.add('hecha');
-  try { await completarTarea(gid); setTimeout(cargar, 350); } catch (e) { el.classList.remove('hecha'); toast('Error: ' + e.message); }
+  const fila = el.closest('.fila, .kcard');
+  if (fila) fila.classList.add('hecha-fila');
+  try {
+    await completarTarea(gid);
+    // la fila desaparece de la vista ya: el badge y los contadores se recalculan al instante
+    if (fila) fila.remove();
+    setTimeout(cargar, 350);
+  } catch (e) {
+    el.classList.remove('hecha');
+    if (fila) fila.classList.remove('hecha-fila');
+    toast('Error: ' + e.message);
+  }
 }
 async function decide(gid, d) {
   let nota = ''; if (d === 'cambios') { nota = prompt('¿Qué cambios?') || ''; if (!nota) return; }

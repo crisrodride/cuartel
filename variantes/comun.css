@@ -56,6 +56,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .chk:hover::after { color: var(--ok); }
 .chk.hecha { background: var(--ok); border-color: var(--ok); }
 .chk.hecha::after { color: #fff; }
+/* fila recién marcada hecha: se tacha y se aclara un instante hasta que la recarga la quita */
+.fila.hecha-fila .t { text-decoration: line-through; color: var(--mut); }
+.fila.hecha-fila, .kcard.hecha-fila { opacity: .55; }
 
 .bt { border: 1px solid var(--borde); background: var(--sup); border-radius: 9px; padding: 7px 13px; cursor: pointer; font-weight: 600; font-size: 13px; transition: background .1s, border-color .1s, box-shadow .1s, transform .05s; }
 .bt:hover { background: var(--sup2); }
