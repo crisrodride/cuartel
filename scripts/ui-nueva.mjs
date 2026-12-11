@@ -83,6 +83,13 @@ try {
   ok('alta rápida: crea al pulsar Enter', qa, String(gQ));
   ok('alta rápida: quita la fecha del título y la pone en due', await page.evaluate((mm) => B.tareas.find((t) => t.nombre === 'Llamar al banco')?.due === mm, manianaQ));
   ok('alta rápida: se queda abierta y limpia para encadenar', await page.evaluate(() => document.querySelector('#qadd-in').value === '' && document.querySelector('#qadd').style.display !== 'none'));
+  // mientras se escribe, avisa de la fecha detectada y de cómo quedará el título
+  await page.fill('#qadd-in', 'Pagar la luz pasado');
+  await page.waitForTimeout(150);
+  const hintQ = await page.textContent('#qadd-hint');
+  ok('alta rápida: hint con la fecha detectada y el título limpio', /📅/.test(hintQ) && hintQ.includes('Pagar la luz'), String(hintQ));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
 
   // creación por modal completo (botón + Tarea → abrirNueva)
   await page.evaluate(() => { cerrarQadd(); abrirNueva(); });
