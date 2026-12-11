@@ -49,6 +49,10 @@
   .grupo.cerrado .flecha { transform: rotate(-90deg); }
   .grupo .cnt { font-weight: 500; color: var(--mut); font-size: 12px; background: var(--sup2); border-radius: 99px; padding: 1px 8px; }
   .grupo.venc { color: var(--venc); }
+  /* vista Matriz: columna extra «Mover» para cambiar de cuadrante sin soltar nada (tablero: arrastrar) */
+  .fila.mat, .cab.mat { grid-template-columns: 40px minmax(0, 1fr) 90px 170px 140px 128px 150px 44px; }
+  .d-mover { display: flex; justify-content: center; }
+  .d-mover select { height: 26px; max-width: 140px; }
   .dec { display: flex; gap: 6px; justify-content: flex-end; }
   .dec .bt { padding: 5px 10px; font-size: 12.5px; }
   .fila.decide { grid-template-columns: 40px minmax(0, 1fr) 96px 200px 290px; }
@@ -412,6 +416,9 @@
   @media (max-width: 1000px) and (min-width: 721px) {
     .fila, .cab { grid-template-columns: 40px minmax(0, 1fr) 84px 170px 40px; }
     .fila > .d-sec, .fila > .d-estado, .cab > div:nth-child(5), .cab > div:nth-child(6) { display: none !important; }
+    .fila.mat, .cab.mat { grid-template-columns: 40px minmax(0, 1fr) 84px 170px 110px 40px; }
+    .fila.mat > .d-mover { display: flex !important; }
+    .cab.mat > div:nth-child(5), .cab.mat > div:nth-child(6) { display: none !important; }
   }
   @media (max-width: 720px) {
     main { padding: 10px 0 60px; }
@@ -425,6 +432,7 @@
     .fila > div:nth-child(2) span.t { white-space: normal; }
     .fila > .meta-m { grid-area: m; display: flex !important; gap: 12px; flex-wrap: wrap; align-items: center; }
     .fila > .d-fecha, .fila > .d-proy, .fila > .d-sec, .fila > .d-estado { display: none !important; }
+    .fila > .d-mover { display: none !important; }
     .fila > .d-av { grid-area: a; align-self: start; }
     .fila.decide > .dec { grid-area: m; justify-content: flex-start; flex-wrap: wrap; }
     .fila.proy { grid-template-columns: 40px minmax(0,1fr) auto auto; grid-template-areas: none; }
@@ -937,22 +945,36 @@ async function selFecha(dias) {
   else toast(ok + ' con fecha ' + (v || 'quitada'));
   await cargar();
 }
-function fila(t) {
+function fila(t, { mat = -1 } = {}) {
   const foco = B.top3.includes(t.gid) ? '<span class="foco">FOCO</span>' : '';
   const cand = t.bloqueada ? '<span class="cand" title="Bloqueada: depende de otra tarea sin terminar">🔒</span>' : '';
   const subs = t.num_subtasks ? `<a class="subn" title="Subtareas: abre la ficha" onclick="abrirFicha('${t.gid}')">☰ ${t.num_completed_subtasks}/${t.num_subtasks}</a>` : '';
-  return `<div class="fila" data-gid="${t.gid}" onclick="selTarea(event, '${t.gid}')">
+  // en la vista Matriz, mover de cuadrante sin salir de la lista (lo que en el tablero es arrastrar)
+  const mover = mat >= 0 ? `<div class="d-mover"><select class="est" title="Mover a otro cuadrante" onchange="moverCuadrante('${t.gid}', this)">${(B.matriz || []).map((c, i) => `<option ${i === mat ? 'selected' : ''} value="${i}">${esc(c.seccion)}</option>`).join('')}</select></div>` : '';
+  return `<div class="fila${mat >= 0 ? ' mat' : ''}" data-gid="${t.gid}" onclick="selTarea(event, '${t.gid}')">
     <div><button class="chk" title="Marcar como hecha" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button></div>
     <div class="tit">${foco}<span class="t linkt" title="Abrir ficha (clic normal; Shift+clic selecciona en bloque)" onclick="event.stopPropagation();abrirFicha('${t.gid}')">${cand}${esc(t.nombre)}</span>${subs}<a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a></div>
     <div class="d-fecha">${chipFechaQ(t)}</div>
     <div class="d-proy">${chipProy(t.proyecto)}</div>
     <div class="d-sec sec" title="${esc(t.seccion)}">${esc(t.seccion || '—')}</div>
     <div class="d-estado">${estSel(t)}</div>
+    ${mover}
     <div class="d-av">${avatar(t.asignado)}${minis(t)}</div>
-    <div class="meta-m">${chipFechaQ(t)} ${chipProy(t.proyecto)} ${estSel(t)} ${minis(t)}</div>
+    <div class="meta-m">${chipFechaQ(t)} ${chipProy(t.proyecto)} ${estSel(t)} ${mover ? `<span class="m-mover" onclick="event.stopPropagation()">${mover}</span>` : ''}${minis(t)}</div>
   </div>`;
 }
+async function moverCuadrante(gid, sel) {
+  const i = Number(sel.value);
+  const t = B.tareas.find((x) => x.gid === gid);
+  if (!t || cuadranteDe(t.seccion) === i) { sel.value = cuadranteDe(t.seccion); return; }
+  try {
+    const r = await api(`/api/tarea/${gid}/cuadrante`, { method: 'POST', body: JSON.stringify({ cuadrante: i }) });
+    toast(r.igual ? 'Ya estaba ahí' : `Movida a «${r.seccion}»`);
+  } catch (e) { toast('Error: ' + e.message); }
+  await cargar();
+}
 const CAB = `<div class="cab"><div></div><div>Nombre de la tarea</div><div>Fecha</div><div>Proyecto</div><div>Sección</div><div>Estado</div><div></div></div>`;
+const CAB_MAT = `<div class="cab mat"><div></div><div>Nombre de la tarea</div><div>Fecha</div><div>Proyecto</div><div>Sección</div><div>Estado</div><div>Mover</div><div></div></div>`;
 
 function grupos(lista) {
   const by = ST.agrupar;
@@ -964,11 +986,11 @@ function grupos(lista) {
   }
   return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es'));
 }
-function bloqueGrupo(clave, titulo, ts, extraCls = '') {
+function bloqueGrupo(clave, titulo, ts, extraCls = '', mat = -1) {
   const cerrado = ST.cerrados[ST.vista + clave];
   return `<div class="grupo ${cerrado ? 'cerrado' : ''} ${extraCls}" onclick="ST.cerrados['${ST.vista}'+'${esc(clave).replace(/'/g, "\\'")}']=!${!!cerrado};guardar();pintarTabla()">
       <span class="flecha">▾</span>${esc(titulo)} <span class="cnt">${ts.length}</span></div>
-    ${cerrado ? '' : ts.length ? ts.map(fila).join('') : '<div class="vacio-txt" style="padding-left:52px">Vacío</div>'}`;
+    ${cerrado ? '' : ts.length ? ts.map((t) => fila(t, { mat })).join('') : '<div class="vacio-txt" style="padding-left:52px">Vacío</div>'}`;
 }
 
 // ---- responsables (campo propio de Enfoque; Asana gratis no admite multi-asignación) ----
@@ -1129,7 +1151,7 @@ function pintarTabla() {
   if (ST.modo === 'tablero' && MODO_TAB.includes(ST.vista)) { $('#tabla').innerHTML = pintarTablero(filtra) + (ST.vista === 'matriz' ? tiraMatriz(filtra) : ''); return; }
   let html = '';
   if (ST.vista === 'matriz') {
-    html = CAB + B.matriz.map((c, i) => bloqueGrupo('q' + i, c.seccion, filtra(c.tareas), i === 0 ? 'venc' : '')).join('') + tiraMatriz(filtra);
+    html = CAB_MAT + B.matriz.map((c, i) => bloqueGrupo('q' + i, c.seccion, filtra(c.tareas), i === 0 ? 'venc' : '', i)).join('') + tiraMatriz(filtra);
   } else if (ST.vista === 'decide') {
     const bl = filtra(B.bloqueados);
     html = `<div class="cab decide"><div></div><div>Bloqueado por Cristian</div><div>Fecha</div><div>Proyecto</div><div style="text-align:right">Decisión</div></div>`
