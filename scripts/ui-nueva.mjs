@@ -631,15 +631,16 @@ try {
     return !!sel2 && sel2.value === 'completa';
   });
   ok('equipo: cambiar la vista de una persona se guarda', cambioVista);
-  // borrarla (confirm automático)
-  page.once('dialog', (d) => d.accept());
+  // borrarla: el modal de confirmación de la app (antes el confirm() del navegador)
   const borrado = await page.evaluate(async () => {
     const fila = [...document.querySelectorAll('#eq-lista .eq-fila')].find((f) => f.textContent.includes('persona-de-prueba'));
     fila?.querySelector('.bt.pel')?.click();
-    await new Promise((r) => setTimeout(r, 900));
+    await new Promise((r) => setTimeout(r, 120));
+    document.querySelector('.nota-pie [data-si]')?.click();
+    await new Promise((r) => setTimeout(r, 1200));
     return !(document.querySelector('#eq-lista')?.textContent || '').includes('persona-de-prueba');
   });
-  ok('equipo: borrar usuario', borrado);
+  ok('equipo: borrar usuario con el modal de confirmación', borrado);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   // ---- badge de avisos: baja al abrir la ficha y aguanta una recarga ----

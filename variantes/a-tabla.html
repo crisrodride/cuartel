@@ -342,6 +342,7 @@
   .nota-in { width: 100%; box-sizing: border-box; border: 1px solid var(--borde); border-radius: 9px; background: var(--sup2); color: var(--tx); font: inherit; font-size: 14px; padding: 9px 11px; resize: vertical; }
   .nota-in:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 16%, transparent); }
   .nota-pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .nota-det { margin: 0 0 2px; font-size: 13px; color: var(--mut); line-height: 1.45; }
   /* modal de ajustes */
   #cfg-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 52; }
   #cfg-fondo.on { opacity: 1; pointer-events: auto; }
@@ -1290,7 +1291,7 @@ async function crearFormulario() {
   } catch (e) { toast('Error: ' + e.message); }
 }
 async function borrarForm(slug) {
-  if (!confirm('¿Borrar el formulario /f/' + slug + '? Sus envíos también.')) return;
+  if (!(await pedirConfirmacion('Borrar el formulario /f/' + slug, 'Sus envíos también se borran.'))) return;
   try { await api('/api/formularios/borrar', { method: 'POST', body: JSON.stringify({ slug }) }); await cargar(); } catch (e) { toast('Error: ' + e.message); }
 }
 function copiarForm(slug) {
@@ -1862,6 +1863,32 @@ function pedirNota(titulo, placeholder) {
     setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 30);
   });
 }
+// confirmación destructiva de la propia app: mismo patrón que pedirNota, pero sin texto y
+// con el botón en rojo. Devuelve true (aceptar) o false (cancelar).
+function pedirConfirmacion(titulo, detalle) {
+  return new Promise((resolver) => {
+    const fondo = document.createElement('div');
+    fondo.id = 'nota-fondo';
+    fondo.innerHTML = `
+      <div class="nota-caja" role="dialog" aria-modal="true" aria-label="${esc(titulo)}">
+        <h3>${esc(titulo)}</h3>
+        ${detalle ? `<p class="nota-det">${esc(detalle)}</p>` : ''}
+        <div class="nota-pie"><button class="bt" data-no>Cancelar</button><button class="bt pel" data-si>Borrar</button></div>
+      </div>`;
+    const caja = fondo.querySelector('.nota-caja');
+    const cerrar = (v) => { document.removeEventListener('keydown', onKey, true); fondo.remove(); resolver(v); };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); cerrar(false); }
+      else if (e.key === 'Enter') { e.preventDefault(); cerrar(true); }
+    };
+    fondo.addEventListener('click', (e) => { if (e.target === fondo) cerrar(false); });
+    caja.querySelector('[data-no]').addEventListener('click', () => cerrar(false));
+    caja.querySelector('[data-si]').addEventListener('click', () => cerrar(true));
+    document.addEventListener('keydown', onKey, true);
+    document.body.append(fondo);
+    setTimeout(() => caja.querySelector('[data-si]').focus(), 30);
+  });
+}
 function abrirAtajos() {
   const ATAJOS = [['/', 'Buscar'], ['j / k', 'Bajar / subir por la lista y el tablero'], ['Enter', 'Abrir ficha de la fila o tarjeta marcada'], ['x', 'Marcar la selección como hecha'], ['s', 'Sincronizar con Asana'], ['n', 'Alta rápida: una línea con fecha natural'], ['a', 'Abrir avisos'], ['t', 'Alternar lista / tablero'], ['Ctrl/⌘ + Enter', 'Enviar comentario'], ['Esc', 'Cerrar ficha, modal o menú']];
   $('#atajos').innerHTML = `
@@ -1941,7 +1968,7 @@ async function cambiaClave(id) {
 }
 async function borraUsuario(id) {
   const u = USUARIOS.find((x) => x.id === id);
-  if (!confirm(`¿Borrar a «${u ? u.nombre : id}»? Sus tareas no se tocan; solo deja de poder entrar.`)) return;
+  if (!(await pedirConfirmacion(`Borrar a «${u ? u.nombre : id}»`, 'Sus tareas no se tocan; solo deja de poder entrar.'))) return;
   try { await api(`/api/usuario/${encodeURIComponent(id)}`, { method: 'DELETE' }); toast('Usuario borrado ✓'); await pintaEquipo(); await cargar(); }
   catch (e) { toast('Error: ' + e.message); }
 }
