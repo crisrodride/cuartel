@@ -163,6 +163,18 @@ try {
   ok('Resumen: día sin trabajo no pinta barra', (await page.locator('.barras .col.zero .bar').count()) === 0);
   ok('Resumen: tarjeta «Qué toca hoy» con vencidas o de hoy', /vencida|hoy|Nada para hoy/.test((await page.textContent('.res-card:nth-child(2) .res-cuerpo')) || ''));
   await page.screenshot({ path: '/tmp/ui-res.png' });
+  // «Vencidas por proyecto»: cada fila filtra por ese proyecto, no por una búsqueda con su nombre
+  const hayVen = await page.evaluate(() => B.tareas.some((t) => t.vencida));
+  if (hayVen) {
+    await page.locator('.res-card:nth-child(3) .res-row').first().click();
+    await page.waitForTimeout(500);
+    ok('Resumen: vencidas por proyecto filtra por proyecto', await page.evaluate(() => ST.vista === 'todas' && !!FILT.proy), await page.evaluate(() => ST.vista + '|' + FILT.proy));
+    ok('Resumen: el filtro puesto se ve en la barra', (await page.locator('#barra .chip-quit').count()) >= 1, 'chips=' + (await page.locator('#barra .chip-quit').count()));
+    ok('Resumen: la búsqueda se queda vacía', await page.evaluate(() => ST.q === ''), JSON.stringify(await page.evaluate(() => ST.q)));
+    await page.evaluate(() => { limpiarFiltros(); pintar(); });
+    await page.click('#pest button:has-text("Resumen")');
+    await page.waitForTimeout(400);
+  }
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
   ok('Resumen: vuelve a Mis tareas', await page.locator('.fila').count() > 0);
@@ -194,8 +206,19 @@ try {
   if (hayMas) {
     await page.locator('.cal-mas').first().click();
     await page.waitForTimeout(500);
-    ok('Calendario: «+N más» filtra la lista por ese día', await page.evaluate(() => ST.vista === 'todas' && ST.q.length > 0), await page.evaluate(() => ST.vista + '|' + ST.q));
-    await page.evaluate(() => { ST.q = ''; guardar(); pintar(); });
+    ok('Calendario: «+N más» abre la lista de ese día', await page.evaluate(() => ST.vista === 'todas' && FILT.ini && FILT.ini === FILT.fin), await page.evaluate(() => ST.vista + '|' + FILT.ini + '|' + FILT.fin));
+    ok('Calendario: «+N más» no pisa la búsqueda', await page.evaluate(() => ST.q === ''), JSON.stringify(await page.evaluate(() => ST.q)));
+    ok('Calendario: el filtro activo se ve como chip en la barra', (await page.locator('#barra .chip-quit').count()) >= 1, 'chips=' + (await page.locator('#barra .chip-quit').count()));
+    // desde y hasta son un solo rango: un chip, no dos. Quitar «Desde» a mano dejaría la lista
+    // filtrada por «Hasta», que se lee como un fallo.
+    const dia = await page.evaluate(() => FILT.ini);
+    ok('Calendario: el chip dice desde qué día se filtra', new RegExp('Desde ' + dia).test((await page.textContent('#barra')) || ''), (await page.textContent('#barra'))?.slice(0, 120));
+    ok('Calendario: el rango es un solo chip, no dos', (await page.locator('#barra .chip-quit').count()) === 1, 'chips=' + (await page.locator('#barra .chip-quit').count()));
+    // el chip se quita y la lista vuelve a estar completa
+    await page.locator('#barra .chip-quit').first().click();
+    await page.waitForTimeout(400);
+    ok('Calendario: quitar el chip limpia la fecha', await page.evaluate(() => !FILT.ini && !FILT.fin), await page.evaluate(() => FILT.ini + '|' + FILT.fin));
+    ok('Calendario: quitar el chip quita el chip de la barra', (await page.locator('#barra .chip-quit').count()) === 0, 'quedan=' + (await page.locator('#barra .chip-quit').count()));
     await page.click('#pest button:has-text("Calendario")');
     await page.waitForTimeout(400);
   }
@@ -264,8 +287,9 @@ try {
   ok('Proyectos: la fila tiene un «Ver tareas» clicable', (await page.locator('.fila.proy .ver-proy').count()) === await page.evaluate(() => B.proyectos.length));
   await page.locator('.fila.proy .ver-proy').first().click();
   await page.waitForTimeout(500);
-  ok('Proyectos: «Ver tareas» filtra por ese proyecto', await page.evaluate(() => ST.vista === 'todas' && ST.agrupar === 'seccion' && ST.q.length > 0), await page.evaluate(() => ST.vista + '/' + ST.agrupar + '/q=' + ST.q));
-  await page.evaluate(() => { ST.q = ''; ST.agrupar = 'fecha'; guardar(); pintarTabla(); });
+  ok('Proyectos: «Ver tareas» filtra por proyecto, no por búsqueda', await page.evaluate(() => ST.vista === 'todas' && ST.agrupar === 'seccion' && !!FILT.proy && ST.q === ''), await page.evaluate(() => ST.vista + '/' + ST.agrupar + '/proy=' + FILT.proy + '/q=' + ST.q));
+  ok('Proyectos: el filtro puesto se ve como chip en la barra', (await page.locator('#barra .chip-quit').count()) >= 1, 'chips=' + (await page.locator('#barra .chip-quit').count()));
+  await page.evaluate(() => { limpiarFiltros(); ST.agrupar = 'fecha'; guardar(); pintar(); });
   await page.waitForTimeout(300);
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
@@ -394,7 +418,7 @@ try {
   const txtHechas = (await page.textContent('#tabla')) || '';
   const vacHechas = txtHechas.includes('Todavía no has cerrado nada');
   ok('Hechas: estado vacío con explicación y salida',
-    !vacHechas || (txtHechas.includes('Mis tareas') && txtHechas.includes('historial')),
+    !vacHechas || (txtHechas.includes('Ir a la lista de trabajo') && txtHechas.includes('historial')),
     txtHechas.slice(0, 90));
   ok('Hechas: la pestaña lleva a la vista de hechas', await page.evaluate(() => ST.vista === 'hechas'));
   await page.click('#pest button:has-text("Mis tareas")');

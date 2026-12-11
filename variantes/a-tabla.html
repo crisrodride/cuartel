@@ -153,7 +153,8 @@
   .tl-bar.cerca { background: var(--hoy); opacity: .85; }
   .tl-bar.lejos { background: color-mix(in srgb, var(--mut) 55%, var(--sup2)); }
   .tl-hoy { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--pri); z-index: 2; pointer-events: none; }
-  .tl-mas { font-size: 12px; color: var(--mut); padding: 8px 2px; }
+  .tl-mas { font: inherit; font-size: 12px; color: var(--mut); background: none; border: 0; padding: 8px 2px; cursor: pointer; text-align: left; }
+  .tl-mas:hover { color: var(--acento); }
   /* ---- toggle lista/tablero ---- */
   .vto { display: inline-flex; border: 1px solid var(--borde); border-radius: 9px; overflow: hidden; flex: none; }
   .vto .vbt { border: 0; background: var(--sup); color: var(--mut); padding: 7px 12px; cursor: pointer; font-weight: 600; font-size: 13px; white-space: nowrap; }
@@ -216,6 +217,12 @@
   .chip-f.on { background: var(--pri); border-color: var(--pri); color: #fff; }
   /* filtros de la búsqueda estilo Asana: responsable / estado / fecha / proyecto */
   .chip-f.act { border-color: var(--acento); color: var(--acento); font-weight: 650; }
+  /* filtros activos pintados en la barra: se ven sin abrir el panel y se quitan con la ✕ */
+  .chips-act { flex-wrap: wrap; align-items: center; }
+  .chip-quit { cursor: pointer; }
+  .chip-quit b { font-weight: 400; opacity: .6; margin-left: 2px; }
+  .chip-quit:hover { border-color: var(--venc); color: var(--venc); }
+  .chip-quit:hover b { opacity: 1; }
   .filt-env { position: relative; display: inline-flex; }
   .filt-pop { display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 70; width: 330px; max-width: 92vw; background: var(--sup); border: 1px solid var(--borde); border-radius: 12px; box-shadow: 0 14px 40px rgba(15,23,42,.22); padding: 12px; }
   .filt-pop.on { display: block; }
@@ -548,7 +555,44 @@ const coincideFiltros = (t) => {
 const coincideTodo = (t, q) => coincideQ(t, q) && coincideFiltros(t);
 const FILT_RESUMEN = () => FILTROS_ACT().map(([k, v]) => FILT_TXT[k] + ': ' + (v === 'sin' ? 'sin fecha' : v)).join(' · ');
 const FILTROS_ACT = () => Object.entries(FILT).filter(([, v]) => v);
-function pintaChipFiltros() { const b = $('#btn-filtros'); if (!b) return; b.classList.toggle('act', hayFiltros()); b.textContent = 'Filtros' + (hayFiltros() ? ' •' : '') + ' ▾'; }
+// los filtros activos se ven como chips en la barra: saber qué se está filtrando sin abrir el panel.
+// Cada chip se quita con clic en la ✕; el de búsqueda es la propia ST.q.
+// el rango [ini, fin] es una sola cosa: se pinta en un chip y se quita entero, porque
+// «Desde: X» quitado a mano deja la lista filtrada por «Hasta: X» y eso se lee como un fallo.
+const esFecha = (k) => k === 'ini' || k === 'fin';
+const fechaLab = () => {
+  const { ini, fin } = FILT;
+  const lab = (v) => (v === 'sin' ? 'sin fecha' : v);
+  if (!ini && !fin) return '';
+  if (ini === 'sin' && fin === 'sin') return 'Sin fecha';
+  if (ini === 'sin') return 'Sin fecha · hasta ' + lab(fin);
+  if (fin === 'sin') return 'Sin fecha · desde ' + lab(ini);
+  return (ini ? 'Desde ' + lab(ini) : 'Hasta ' + lab(fin)) + (fin && fin !== ini ? ' · hasta ' + lab(fin) : '');
+};
+const chipFiltroHtml = (k, v) => {
+  if (esFecha(k)) {
+    return `<span class="chip-f on chip-quit" title="Quitar la fecha (era ${esc(fechaLab())})" onclick="quitarFecha()">📅 ${esc(fechaLab())} <b>✕</b></span>`;
+  }
+  return `<span class="chip-f on chip-quit" title="Quitar el filtro «${esc(FILT_TXT[k])}: ${esc(v)}»" onclick="quitarFiltro('${k}')">${esc(FILT_TXT[k])}: ${esc(v)} <b>✕</b></span>`;
+};
+const chipFiltrosHtml = () => {
+  const q = ST.q.trim();
+  const chips = [];
+  const f = fechaLab();
+  if (f) chips.push(chipFiltroHtml('ini', f));
+  for (const [k, v] of FILTROS_ACT()) if (!esFecha(k)) chips.push(chipFiltroHtml(k, v));
+  if (q) chips.unshift(`<span class="chip-f on chip-quit" title="Quitar la búsqueda «${esc(q)}»" onclick="quitarBusqueda()">«${esc(q)}» <b>✕</b></span>`);
+  return chips.length ? `<div class="chips chips-act">${chips.join('')}</div>` : '';
+};
+// quitar un filtro o la búsqueda: se repinta la barra entera, así el chip desaparece de verdad
+function quitarFiltro(k) { FILT[k] = ''; guardarFilt(); pintar(); }
+function quitarFecha() { FILT.ini = ''; FILT.fin = ''; guardarFilt(); pintar(); }
+function quitarBusqueda() { ST.q = ''; guardar(); pintar(); }
+// el «+N más» del calendario lleva a la lista de ese día: fecha exacta, no un título en la búsqueda
+function irDia(iso) {
+  irLista(() => { FILT.ini = iso; FILT.fin = iso; });
+  toast('Tareas que vencen el ' + iso);
+}
 // panel de filtros (estilo Asana): responsable, estado, fecha y proyecto
 function pintaFiltrosPop() {
   const pop = $('#filt-pop');
@@ -557,15 +601,19 @@ function pintaFiltrosPop() {
   const proy = [...new Set(B.tareas.map((t) => t.proyecto).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const opt = (v) => `<option value="${esc(v)}">${esc(v)}</option>`;
   pop.innerHTML = `
-    <div class="fp-row"><h4>Responsable</h4><input type="text" value="${esc(FILT.resp)}" list="fp-resp-list" placeholder="Cualquiera" oninput="FILT.resp=this.value.trim();guardarFilt();pintarTabla();pintaChipFiltros()"><datalist id="fp-resp-list">${resps.map(opt).join('')}</datalist></div>
-    <div class="fp-row"><h4>Estado</h4><select onchange="FILT.est=this.value;guardarFilt();pintarTabla();pintaChipFiltros()"><option value="">Cualquiera</option>${estadosUI().map((e) => `<option value="${e}"${FILT.est === e ? ' selected' : ''}>${e}</option>`).join('')}</select></div>
+    <div class="fp-row"><h4>Responsable</h4><input type="text" value="${esc(FILT.resp)}" list="fp-resp-list" placeholder="Cualquiera" oninput="FILT.resp=this.value.trim();guardarFilt();pintaPopFiltros()"><datalist id="fp-resp-list">${resps.map(opt).join('')}</datalist></div>
+    <div class="fp-row"><h4>Estado</h4><select onchange="FILT.est=this.value;guardarFilt();pintaPopFiltros()"><option value="">Cualquiera</option>${estadosUI().map((e) => `<option value="${e}"${FILT.est === e ? ' selected' : ''}>${e}</option>`).join('')}</select></div>
     <div class="fp-row"><h4>Fecha</h4>
-      <div style="display:flex;gap:6px"><input type="date" title="Desde" value="${FILT.ini === 'sin' ? '' : FILT.ini}" onchange="FILT.ini=this.value;guardarFilt();pintarTabla();pintaChipFiltros()"><input type="date" title="Hasta" value="${FILT.fin === 'sin' ? '' : FILT.fin}" onchange="FILT.fin=this.value;guardarFilt();pintarTabla();pintaChipFiltros()"></div>
-      <div class="fp-dias"><button onclick="FILT.ini=FILT.fin='';guardarFilt();pintaFiltrosPop();pintarTabla();pintaChipFiltros()">Quitar fecha</button><button onclick="FILT.ini=FILT.fin='sin';guardarFilt();pintaFiltrosPop();pintarTabla();pintaChipFiltros()">Sin fecha</button></div>
+      <div style="display:flex;gap:6px"><input type="date" title="Desde" value="${FILT.ini === 'sin' ? '' : FILT.ini}" onchange="FILT.ini=this.value;guardarFilt();pintaPopFiltros()"><input type="date" title="Hasta" value="${FILT.fin === 'sin' ? '' : FILT.fin}" onchange="FILT.fin=this.value;guardarFilt();pintaPopFiltros()"></div>
+      <div class="fp-dias"><button onclick="FILT.ini=FILT.fin='';guardarFilt();pintaPopFiltros()">Quitar fecha</button><button onclick="FILT.ini=FILT.fin='sin';guardarFilt();pintaPopFiltros()">Sin fecha</button></div>
     </div>
-    <div class="fp-row"><h4>Proyecto</h4><input type="text" value="${esc(FILT.proy)}" list="fp-proy-list" placeholder="Cualquiera" oninput="FILT.proy=this.value.trim();guardarFilt();pintarTabla();pintaChipFiltros()"><datalist id="fp-proy-list">${proy.map(opt).join('')}</datalist></div>
+    <div class="fp-row"><h4>Proyecto</h4><input type="text" value="${esc(FILT.proy)}" list="fp-proy-list" placeholder="Cualquiera" oninput="FILT.proy=this.value.trim();guardarFilt();pintaPopFiltros()"><datalist id="fp-proy-list">${proy.map(opt).join('')}</datalist></div>
     <div class="fp-foot"><button class="bt" onclick="cerrarFiltros()">Cerrar</button><button class="bt pri" onclick="limpiarFiltros()">Limpiar todo</button></div>`;
 }
+// cambiar un filtro dentro del panel: la tabla y los chips de la barra se repintan,
+// pero el panel NO se vuelve a pintar para no perder el foco mientras se escribe.
+// La barra se repinta entera (no solo los chips): el botón «Filtros •» también cambia de estado.
+function pintaPopFiltros() { pintarTabla(); barra(); }
 function toggleFiltros(ev) {
   ev.stopPropagation();
   const pop = $('#filt-pop');
@@ -575,9 +623,15 @@ function toggleFiltros(ev) {
   pop.classList.add('on');
 }
 function cerrarFiltros() { const p = $('#filt-pop'); if (p) p.classList.remove('on'); }
-function limpiarFiltros() { for (const k of Object.keys(FILT)) FILT[k] = ''; guardarFilt(); pintaFiltrosPop(); pintarTabla(); pintaChipFiltros(); }
+function limpiarFiltros() { for (const k of Object.keys(FILT)) FILT[k] = ''; guardarFilt(); pintaFiltrosPop(); barra(); pintarTabla(); }
 // clic fuera del panel cierra, como en Asana
 document.addEventListener('click', (e) => { const p = $('#filt-pop'); if (p?.classList.contains('on') && !e.target.closest('.filt-env')) cerrarFiltros(); });
+// saltar a la lista con un filtro puesto: la búsqueda no se pisa, el filtro manda
+function irLista(parche) {
+  ST.vista = 'todas'; ST.soloMias = false; ST.filtro = 'todas'; ST.q = ''; ST.vistaId = null;
+  if (parche) parche();
+  guardarFilt(); guardar(); pintar();
+}
 document.addEventListener('click', (e) => { const p = $('#vista-pop'); if (p?.classList.contains('on') && !e.target.closest('.vista-env')) p.classList.remove('on'); });
 const guardar = () => localStorage.setItem('enfoque-a', JSON.stringify(ST));
 
@@ -629,7 +683,7 @@ function pintarResumen() {
   B.tareas.forEach((t) => { if (t.vencida) venMap.set(t.proyecto, (venMap.get(t.proyecto) || 0) + 1); });
   const ven = [...venMap.entries()].sort((a, b) => b[1] - a[1]);
   const maxVen = Math.max(1, ...ven.map(([, n]) => n));
-  const venHtml = ven.length ? ven.map(([p, n]) => `<div class="res-row" onclick="ST.vista='todas';ST.soloMias=false;ST.q='${esc(p).replace(/'/g, "\\'")}';guardar();pintar()"><span style="min-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${chipProy(p)}</span><div class="track"><div class="fill" style="width:${Math.round((n / maxVen) * 100)}%"></div></div><span class="n rojo">${n}</span></div>`).join('') : '<div class="vacio-txt2">Nada vencido 💪</div>';
+  const venHtml = ven.length ? ven.map(([p, n]) => `<div class="res-row" title="Ver las ${n} vencidas de ${p}" onclick="irLista(() => { FILT.proy='${esc(p).replace(/'/g, "\\'")}'; guardarFilt(); pintar(); })"><span style="min-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${chipProy(p)}</span><div class="track"><div class="fill" style="width:${Math.round((n / maxVen) * 100)}%"></div></div><span class="n rojo">${n}</span></div>`).join('') : '<div class="vacio-txt2">Nada vencido 💪</div>';
   // carga por persona (abiertas)
   const carMap = new Map();
   B.tareas.forEach((t) => { const p = t.asignado || 'Sin asignar'; carMap.set(p, (carMap.get(p) || 0) + 1); });
@@ -749,8 +803,8 @@ function barra() {
   const VISTA_BTN = VISTAS.length || ST.vistaId
     ? `<span class="vista-env"><button class="chip-f ${ST.vistaId ? 'act' : ''}" onclick="toggleVistaMenu(event)" title="Vistas guardadas: aplicar o guardar la configuración actual">Vistas ▾</button><div class="filt-pop vista-pop" id="vista-pop"></div></span>`
     : '';
-  if (ST.vista === 'decide' || ST.vista === 'proyectos') { $('#barra').innerHTML = TOG_VISTA() + VISTA_BTN + FILT_ENV(); return; }
-  if (ST.vista === 'res' || ST.vista === 'forms' || ST.vista === 'obj') { $('#barra').innerHTML = VISTA_BTN; return; }
+  if (ST.vista === 'decide' || ST.vista === 'proyectos') { $('#barra').innerHTML = TOG_VISTA() + VISTA_BTN + FILT_ENV() + chipFiltrosHtml(); return; }
+  if (ST.vista === 'res' || ST.vista === 'forms' || ST.vista === 'obj') { $('#barra').innerHTML = VISTA_BTN + chipFiltrosHtml(); return; }
   if (ST.vista === 'cal' || ST.vista === 'tl') {
     if (!ST.calMes) ST.calMes = hoyISO().slice(0, 7);
     $('#barra').innerHTML = `
@@ -758,6 +812,7 @@ function barra() {
       <div class="cal-nav"><button class="bt" onclick="calMover(-1)" title="Mes anterior">‹</button><span class="mes">${mesLargo()}</span><button class="bt" onclick="calMover(1)" title="Mes siguiente">›</button><button class="bt" onclick="ST.calMes=hoyISO().slice(0,7);guardar();pintarTabla()">Hoy</button></div>
       ${FILT_ENV()}
       ${VISTA_BTN}
+      ${chipFiltrosHtml()}
       <label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>`;
     return;
   }
@@ -770,6 +825,7 @@ function barra() {
     <div class="chips">${FCHIPS.map(([k, n]) => `<button class="chip-f ${ST.filtro === k ? 'on' : ''}" onclick="ST.filtro='${k}';guardar();pintar()">${n}</button>`).join('')}</div>
     ${FILT_ENV()}
     ${VISTA_BTN}
+    ${chipFiltrosHtml()}
     ${ST.modo === 'lista' ? `<select onchange="ST.agrupar=this.value;guardar();pintarTabla()" title="Agrupar por">${opts.map(([k, n]) => `<option value="${k}" ${ST.agrupar === k ? 'selected' : ''}>Agrupar: ${n}</option>`).join('')}</select>` : ''}
     ${ST.vista === 'todas' ? `<label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>` : ''}`;
 }
@@ -885,7 +941,7 @@ function pintarCal() {
     const carga = ts.length > 3 ? ' carga' : '';
     html += `<div class="cal-dia ${iso === hoyStr ? 'hoy' : ''}${carga}" title="${ts.length ? ts.length + ' tarea' + (ts.length === 1 ? '' : 's') + ' vencen este día' : 'Nada que vencer'}"><span class="n">${d}</span>`
       + ts.slice(0, 3).map((t) => `<span class="cal-t ${t.vencida ? 'venc' : ''}" title="${esc(t.nombre)}${t.asignado ? ' · ' + esc(t.asignado) : ''}" onclick="abrirFicha('${t.gid}')">${esc(t.nombre)}</span>`).join('')
-      + (ts.length > 3 ? `<button class="cal-mas" onclick="ST.q='${esc(ts[3].nombre).replace(/'/g, "\\'")}';ST.vista='todas';guardar();pintar()" title="Ver las ${ts.length} tareas de este día">+${ts.length - 3} más</button>` : '') + '</div>';
+      + (ts.length > 3 ? `<button class="cal-mas" onclick="irDia('${iso}')" title="Ver las ${ts.length} tareas que vencen el ${iso}">+${ts.length - 3} más</button>` : '') + '</div>';
   }
   return html + '</div></div>';
 }
@@ -925,7 +981,8 @@ function pintarTimeline() {
     const lab = `<span class="tl-proy" style="--h:${tono(t.proyecto || 'sin proyecto')}" title="${esc(t.proyecto || 'sin proyecto')}"></span>${esc(t.nombre)}${t.vencida ? '<span class="tl-venc">venc</span>' : ''}`;
     return `<div class="tl-row"><div class="tl-lab" title="${esc(t.nombre)}${t.proyecto ? ' · ' + esc(t.proyecto) : ''}" onclick="abrirFicha('${t.gid}')">${lab}</div><div class="tl-grid">${diaHoy >= 0 ? `<span class="tl-hoy" style="left:calc(${(diaHoy * 100 / nDias).toFixed(3)}% + .5px)"></span>` : ''}<span class="tl-bar ${cls}" style="left:${(iniI * 100 / nDias).toFixed(3)}%;width:${(w * 100 / nDias).toFixed(3)}%" onclick="abrirFicha('${t.gid}')" title="${esc(t.nombre)} · vence ${t.due}"></span></div></div>`;
   }).join('') : '<div class="vacio-txt" style="padding:20px">Nada con fecha en este rango.</div>';
-  if (ocultas) html += `<div class="tl-mas">+${ocultas} tareas con fecha fuera del alcance</div>`;
+  // el corte de 200 no esconde trabajo: se avisa y el botón lleva a la lista, que no tiene límite
+  if (ocultas) html += `<button class="tl-mas" onclick="irLista()" title="Ver la lista completa, sin el límite de 200 filas del rango">+${ocultas} tareas más fuera de este rango · ver la lista completa</button>`;
   return html + '</div>';
 }
 // ---- tablero de columnas (formato seleccionable dentro de cada pestaña) ----
@@ -1038,7 +1095,7 @@ function pintarTabla() {
     html = pintarForms();
   } else if (ST.vista === 'proyectos') {
     html = `<div class="cab proy"><div></div><div>Proyecto</div><div style="text-align:right">Abiertas</div><div style="text-align:right">Vencidas</div><div></div></div>`
-      + B.proyectos.map((p) => `<div class="fila proy" onclick="ST.vista='todas';ST.soloMias=false;ST.q='${esc(p.nombre).replace(/'/g, "\\'")}';ST.agrupar='seccion';guardar();pintar()">
+      + B.proyectos.map((p) => `<div class="fila proy" title="Ver las tareas de ${esc(p.nombre)}" onclick="irLista(() => { FILT.proy='${esc(p.nombre).replace(/'/g, "\\'")}'; ST.agrupar='seccion'; guardarFilt(); guardar(); pintar(); })">
         <div><span class="sem ${p.color}"></span></div><div>${chipProy(p.nombre)}</div>
         <div class="num">${p.abiertas}</div><div class="num" style="${p.vencidas ? 'color:var(--venc);font-weight:600' : ''}">${p.vencidas || '—'}</div><div class="num sec ver-proy" title="Ver las tareas de ${esc(p.nombre)}">Ver tareas<span class="fle">→</span></div></div>`).join('');
   } else {
@@ -1074,7 +1131,7 @@ function hechasVacioHtml() {
     <div style="font-size:30px">✅</div>
     <b style="font-size:16px">Todavía no has cerrado nada</b>
     <p style="color:var(--mut);max-width:440px;margin:8px auto 16px">Cuando marques una tarea como hecha, aparecerá aquí con la fecha en que la cerraste. Es el historial: sirve para ver el ritmo y para recuperar algo si la volviste a abrir sin querer.</p>
-    <button class="bt" onclick="ST.vista='mis';guardar();pintar()">Ir a Mis tareas</button>
+    <button class="bt" onclick="ST.vista='todas';ST.soloMias=false;guardar();pintar()">Ir a la lista de trabajo</button>
   </div>`;
 }
 // onboarding: primer uso, sin ninguna tarea abierta — texto distinto para quien no puede crear (solo el admin tiene token de Asana)
@@ -1128,7 +1185,7 @@ function copiarForm(slug) {
 function pintar() {
   $('#estado').textContent = (B.modo === 'demo' ? 'DEMO · ' : '') + 'Asana ' + haceCuanto(B.synced_at);
   const bn = $('#btn-nueva'); if (bn) bn.style.display = B.usuario && B.usuario.admin ? '' : 'none';
-  pestanas(); barra(); pintarTabla(); pintaBadge(); pintaSel(); pintaChipFiltros();
+  pestanas(); barra(); pintarTabla(); pintaBadge(); pintaSel();
 }
 async function hecha(gid, el) {
   el.classList.add('hecha');
