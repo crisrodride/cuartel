@@ -1247,6 +1247,10 @@ async function decide(gid, d) {
   catch (e) { if (fila) fila.classList.remove('decidida'); toast('Error: ' + e.message); }
 }
 async function cambiaEstado(gid, val) {
+  // optimista: el espejo y el selector cambian al instante; si el servidor falla, se recarga
+  // y vuelve al estado real (el toast de error explica qué pasó)
+  const t = B?.tareas?.find((x) => x.gid === gid);
+  if (t) t.estado = val;
   try { await api(`/api/tarea/${gid}/estado`, { method: 'POST', body: JSON.stringify({ estado: val }) }); toast('Estado: ' + val); }
   catch (e) { toast('Error: ' + e.message); }
   await cargar(); if (FICHA === gid) await pintarFicha();
