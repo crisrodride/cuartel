@@ -2,5 +2,5 @@
     at Server.setupListenHandle [as _listen2] (node:net:2390:16)
     at listenInCluster (node:net:2499:12)
     at Server.listen (node:net:2624:7)
-    at file:///workspace/constructor/proyectos/matriz/server.mjs:1254:8
+    at file:///workspace/constructor/proyectos/matriz/server.mjs:1269:8
 [matriz] SIGTERM recibido -> salgo en orden

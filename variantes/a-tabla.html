@@ -482,7 +482,7 @@
         <a class="u-item peligro" href="/salir" title="Cierra la sesión en este navegador">⎋ Cerrar sesión</a>
       </div></span>
     <span id="plant-env"><button class="bt" id="btn-plant" onclick="togglePlantillas(event)" title="Crear desde plantilla" style="display:none">📋&#8201;Plantilla ▾</button><div class="plant-menu" id="plant-menu"></div></span>
-    <button class="bt pri" id="btn-nueva" onclick="abrirQadd()" title="Nueva tarea (tecla n)" style="display:none">+ Tarea</button>
+    <button class="bt pri" id="btn-nueva" onclick="abrirNueva()" title="Nueva tarea (tecla n) · Shift+n: alta rápida" style="display:none">+ Tarea</button>
   </div>
   <div class="pest" id="pest"></div>
 </div>
@@ -1394,7 +1394,7 @@ async function abrirFicha(gid) {
       <div class="f-sec"><div class="f-empty">${esc(e.message || 'No se pudo cargar')} · <span class="linkt" onclick="abrirFicha(FICHA)">reintentar</span> · <span class="linkt" onclick="syncConIndicador().then(() => abrirFicha(FICHA))">sincronizar con Asana</span></div></div>`;
   }
 }
-function cerrarFicha() { FICHA = null; $('#fondo-ficha').classList.remove('on'); $('#ficha').classList.remove('on'); if (location.hash.startsWith('#tarea/')) history.replaceState(null, '', location.pathname + location.search); }
+function cerrarFicha() { FICHA = null; $('#fondo-ficha').classList.remove('on'); $('#ficha').classList.remove('on'); sueltaFoco($('#ficha')); if (location.hash.startsWith('#tarea/')) history.replaceState(null, '', location.pathname + location.search); }
 async function pintarFicha() {
   if (!FICHA) return;
   const d = await api(`/api/tarea/${FICHA}/detalle`);
@@ -1627,16 +1627,26 @@ function abrirNueva() {
   $('#modal-fondo').classList.add('on'); $('#modal').classList.add('on');
   setTimeout(() => { const n = $('#n-nombre'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 60);
 }
-function cerrarNueva() { $('#modal-fondo').classList.remove('on'); $('#modal').classList.remove('on'); }
-// alta rápida en la propia página (tecla n o el botón «+ Tarea»): sin modal, con la fecha
-// en lenguaje natural quitada del título. El modal completo sigue en abrirNueva() para quien
-// necesita elegir proyecto y sección a mano.
+// al cerrar un panel suelto, el campo dentro queda oculto pero con el foco: sin devolverlo
+// al body, la tecla siguiente se la come el input invisible y no abre nada
+function sueltaFoco(container) { if (container && container.contains(document.activeElement)) document.activeElement.blur(); }
+function cerrarNueva() {
+  $('#modal-fondo').classList.remove('on'); $('#modal').classList.remove('on');
+  sueltaFoco($('#modal'));
+}
+// alta rápida en la propia página (Shift+n): sin modal, con la fecha en lenguaje natural
+// quitada del título. El modal completo (abrirNueva, tecla n o «+ Tarea») es para elegir
+// proyecto y sección a mano; la rápida arranca con lo que haya escrito en el buscador.
 function abrirQadd() {
   if (!B || !B.usuario || !B.usuario.admin) return toast('Solo el admin crea tareas (el token de Asana es suyo)');
   pintaProyQadd();
   $('#qadd').style.display = 'flex';
-  const i = $('#qadd-in'); i.value = '';
-  setTimeout(() => i.focus(), 30);
+  const i = $('#qadd-in');
+  // si hay texto en el buscador, arranca la alta rápida con él: buscar «llamar al banco» y
+  // decidir que es una tarea es lo mismo; no se escribe dos veces
+  i.value = (ST.q || '').trim();
+  preQadd();
+  setTimeout(() => { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 30);
 }
 // proyectos de la barra rápida: si hay filtro de proyecto activo, ese; si no, el último usado (ST.ultProy)
 function pintaProyQadd() {
@@ -1647,7 +1657,7 @@ function pintaProyQadd() {
   sel.innerHTML = nombres.map((n) => `<option>${esc(n)}</option>`).join('');
   sel.value = ult || nombres[0] || '';
 }
-function cerrarQadd() { $('#qadd').style.display = 'none'; }
+function cerrarQadd() { $('#qadd').style.display = 'none'; sueltaFoco($('#qadd')); }
 // mientras se escribe, avisa de la fecha detectada y de cómo quedará el título
 function preQadd() {
   const raw = $('#qadd-in').value;
@@ -1733,15 +1743,18 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#vista-pop')?.classList.contains('on')) { $('#vista-pop').classList.remove('on'); return; }
   if (e.key === 'Escape' && SEL.size) { limpiarSel(); return; }
   const el = e.target;
+  // Escape sale del campo en que se estaba; el resto de atajos no disparan desde un campo de
+  // texto (no se crea una tarea por teclear «n» en el buscador)
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
-    if (e.key === 'Escape') el.blur();
+    if (e.key === 'Escape') { el.blur(); }
     return;
   }
   if (FICHA || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === '?') { e.preventDefault(); abrirAtajos(); return; } // la ayuda se promete en el onboarding
   if (e.key === '/') { const s = $('#barra input[type=search]'); if (s) { e.preventDefault(); s.focus(); s.select(); } return; }
   if (e.key === 's') { e.preventDefault(); syncConIndicador().then((r) => { if (r) toast(r.total + ' tareas al día'); }).catch((err) => toast('Sync falló: ' + err.message)); return; }
-  if (e.key === 'n') { e.preventDefault(); abrirQadd(); return; } // alta rápida; el modal completo sigue en el botón
+  if (e.key === 'n') { e.preventDefault(); abrirNueva(); return; } // modal completo: título, proyecto, sección y fecha
+  if (e.key === 'N') { e.preventDefault(); abrirQadd(); return; } // Shift+n: alta rápida de una línea
   if (e.key === 'a') { e.preventDefault(); abrirBuzon(); return; }
   if (e.key === 't' && MODO_TAB.includes(ST.vista)) { e.preventDefault(); setModo(ST.modo === 'tablero' ? 'lista' : 'tablero'); return; }
   if (e.key === 'j' || e.key === 'k') { e.preventDefault(); moverSel(e.key === 'j' ? 1 : -1); return; }
@@ -1912,7 +1925,7 @@ function abrirBuzon() {
 }
 // una fila de la bandeja: clic abre la ficha; se agrupa por tipo en abrirBuzon
 const bzFila = (a) => `<button class="bz-fila" onclick="cerrarBuzon(); abrirFicha('${a.gid}')"><span class="ic-av">${a.icono}</span><span class="txt"><b>${esc(a.titulo)}</b><small>${esc(a.detalle)}</small></span></button>`;
-function cerrarBuzon() { $('#cfg-fondo').classList.remove('on'); $('#buzon').classList.remove('on'); }
+function cerrarBuzon() { $('#cfg-fondo').classList.remove('on'); $('#buzon').classList.remove('on'); sueltaFoco($('#buzon')); }
 function pintaBadge() {
   const b = $('#u-badge'); if (!b) return;
   const n = cuentaAvisos();
@@ -1973,7 +1986,7 @@ function pedirConfirmacion(titulo, detalle) {
   });
 }
 function abrirAtajos() {
-  const ATAJOS = [['/', 'Buscar'], ['j / k', 'Bajar / subir por la lista y el tablero'], ['Enter', 'Abrir ficha de la fila o tarjeta marcada'], ['x', 'Marcar la selección como hecha'], ['s', 'Sincronizar con Asana'], ['n', 'Alta rápida: una línea con fecha natural'], ['a', 'Abrir avisos'], ['t', 'Alternar lista / tablero'], ['Ctrl/⌘ + Enter', 'Enviar comentario'], ['Esc', 'Cerrar ficha, modal o menú']];
+  const ATAJOS = [['/', 'Buscar'], ['j / k', 'Bajar / subir por la lista y el tablero'], ['Enter', 'Abrir ficha de la fila o tarjeta marcada'], ['x', 'Marcar la selección como hecha'], ['s', 'Sincronizar con Asana'], ['n', 'Nueva tarea: título, proyecto, sección y fecha'], ['N', 'Alta rápida: una línea con fecha natural'], ['a', 'Abrir avisos'], ['t', 'Alternar lista / tablero'], ['Ctrl/⌘ + Enter', 'Enviar comentario'], ['Esc', 'Cerrar ficha, modal o menú']];
   $('#atajos').innerHTML = `
     <div class="cfg-cab"><h2>Atajos de teclado</h2><button class="ic" onclick="cerrarAtajos()" title="Cerrar">✕</button></div>
     <div class="cfg-sec">${ATAJOS.map(([k, v]) => `<div class="cfg-fila"><div class="desc">${v}</div><span class="kcap">${k}</span></div>`).join('')}</div>`;
