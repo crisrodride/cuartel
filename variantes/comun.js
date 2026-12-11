@@ -112,4 +112,13 @@ async function sincronizarAhora() {
   const r = await api('/api/sync', { method: 'POST' });
   toast(`${r.total} tareas al día`);
 }
+// el mismo POST /api/sync con el indicador de arriba encendido: pinta «⟳ sincronizando…»
+// mientras dura y, al terminar, recarga el board (los toasts de sincronizarAhora los repiten
+// los propios call sites de a-tabla.html, que es donde vive la UI de esa vista)
+async function syncConIndicador() {
+  if (typeof SINCRONIZANDO !== 'undefined' && SINCRONIZANDO) return;
+  SINCRONIZANDO = true; pintar();
+  try { return await api('/api/sync', { method: 'POST' }); }
+  finally { SINCRONIZANDO = false; await cargar().catch(() => {}); }
+}
 const haceCuanto = (iso) => { if (!iso) return 'sin sincronizar'; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? 'al día' : m < 60 ? `hace ${m} min` : `hace ${Math.round(m / 60)} h`; };
