@@ -15,6 +15,10 @@
   #avisos:not(.on) { animation: campanela 4s ease-in-out infinite; }
   @keyframes campanela { 0%, 90%, 100% { transform: none; } 92% { transform: rotate(14deg); } 95% { transform: rotate(-12deg); } 97% { transform: rotate(6deg); } }
   .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  /* alta rápida en la página (tecla n): una línea, sin modal */
+  .qadd { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .qadd input { flex: 1; min-width: 180px; height: 36px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 12px; font: inherit; font-size: 14px; color: var(--tx); transition: border-color .1s, box-shadow .1s; }
+  .qadd input:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 16%, transparent); }
   .barra input[type=search] { flex: 1; min-width: 180px; height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 12px; transition: border-color .1s, box-shadow .1s; }
   .barra input[type=search]:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 16%, transparent); }
   .barra select { height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 8px; }
@@ -444,12 +448,17 @@
         <a class="u-item peligro" href="/salir" title="Cierra la sesión en este navegador">⎋ Cerrar sesión</a>
       </div></span>
     <span id="plant-env"><button class="bt" id="btn-plant" onclick="togglePlantillas(event)" title="Crear desde plantilla" style="display:none">📋&#8201;Plantilla ▾</button><div class="plant-menu" id="plant-menu"></div></span>
-    <button class="bt pri" id="btn-nueva" onclick="abrirNueva()" title="Nueva tarea (tecla n)" style="display:none">+ Tarea</button>
+    <button class="bt pri" id="btn-nueva" onclick="abrirQadd()" title="Nueva tarea (tecla n)" style="display:none">+ Tarea</button>
   </div>
   <div class="pest" id="pest"></div>
 </div>
 <main>
   <div class="barra" id="barra"></div>
+  <div class="qadd" id="qadd" style="display:none">
+    <input id="qadd-in" placeholder="Añade rápido: «llamar al fontanero mañana» — el texto de fecha se quita solo" onkeydown="if (event.key === 'Enter') crearQadd(); if (event.key === 'Escape') cerrarQadd()">
+    <button class="bt pri" onclick="crearQadd()">Añadir</button>
+    <button class="bt" onclick="cerrarQadd()" title="Cerrar (Esc)">✕</button>
+  </div>
   <div class="tabla" id="tabla"></div>
 </main>
 <div id="fondo-ficha" onclick="cerrarFicha()"></div>
@@ -1493,6 +1502,38 @@ function abrirNueva() {
   setTimeout(() => { const n = $('#n-nombre'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 60);
 }
 function cerrarNueva() { $('#modal-fondo').classList.remove('on'); $('#modal').classList.remove('on'); }
+// alta rápida en la propia página (tecla n o el botón «+ Tarea»): sin modal, con la fecha
+// en lenguaje natural quitada del título. El modal completo sigue en abrirNueva() para quien
+// necesita elegir proyecto y sección a mano.
+function abrirQadd() {
+  if (!B || !B.usuario || !B.usuario.admin) return toast('Solo el admin crea tareas (el token de Asana es suyo)');
+  $('#qadd').style.display = 'flex';
+  const i = $('#qadd-in'); i.value = '';
+  setTimeout(() => i.focus(), 30);
+}
+function cerrarQadd() { $('#qadd').style.display = 'none'; }
+async function crearQadd() {
+  const raw = $('#qadd-in').value.trim();
+  if (!raw) { $('#qadd-in').focus(); return; }
+  const f = parseFechaNatural(raw);
+  const nombre = (f ? sinFraseFecha(raw, f) : raw) || raw;
+  const due = f ? f.iso : null;
+  // va al primer proyecto del board (el del token); la ficha permite cambiarlo después
+  const proy = (B.proyectos || [])[0]?.nombre || null;
+  const btn = $('#qadd .bt.pri'); btn.disabled = true;
+  try {
+    const r = await api('/api/tareas', { method: 'POST', body: JSON.stringify({ nombre, proyecto: proy, seccion: null, due }) });
+    $('#qadd-in').value = '';
+    toast('Tarea creada: ' + nombre);
+    await cargar();
+    if (r.gid && !B.tareas.some((t) => t.gid === r.gid)) setTimeout(() => cargar().catch(() => {}), 3500);
+  } catch (e) {
+    try { await new Promise((s) => setTimeout(s, 1500)); await cargar(); } catch { /* solo */ }
+    if (B.tareas.some((t) => t.nombre === nombre)) { $('#qadd-in').value = ''; toast('Tarea creada: ' + nombre); btn.disabled = false; return; }
+    toast('Error: ' + e.message);
+  }
+  btn.disabled = false;
+}
 async function crearNueva() {
   const raw = $('#n-nombre').value.trim();
   if (!raw) { toast('Ponle un título'); $('#n-nombre').focus(); return; }
@@ -1530,6 +1571,7 @@ async function addSub() {
 }
 // atajos de teclado: / buscar · j/k mover · Enter ficha · s sincronizar · n nueva · t tablero · Esc cerrar
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('#qadd')?.style.display !== 'none') { cerrarQadd(); return; }
   if (e.key === 'Escape' && $('#fmenu')?.classList.contains('on')) { cerrarFechaQ(); return; }
   if (e.key === 'Escape' && $('#cfg')?.classList.contains('on')) { cerrarCfg(); return; }
   if (e.key === 'Escape' && $('#atajos')?.classList.contains('on')) { cerrarAtajos(); return; }
@@ -1550,7 +1592,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '?') { e.preventDefault(); abrirAtajos(); return; } // la ayuda se promete en el onboarding
   if (e.key === '/') { const s = $('#barra input[type=search]'); if (s) { e.preventDefault(); s.focus(); s.select(); } return; }
   if (e.key === 's') { e.preventDefault(); sincronizarAhora().then(cargar).catch((err) => toast('Sync falló: ' + err.message)); return; }
-  if (e.key === 'n') { e.preventDefault(); abrirNueva(); return; }
+  if (e.key === 'n') { e.preventDefault(); abrirQadd(); return; } // alta rápida; el modal completo sigue en el botón
   if (e.key === 'a') { e.preventDefault(); abrirBuzon(); return; }
   if (e.key === 't' && MODO_TAB.includes(ST.vista)) { e.preventDefault(); setModo(ST.modo === 'tablero' ? 'lista' : 'tablero'); return; }
   if (e.key === 'j' || e.key === 'k') { e.preventDefault(); moverSel(e.key === 'j' ? 1 : -1); return; }

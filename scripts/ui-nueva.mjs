@@ -64,15 +64,28 @@ try {
     ok('lista: fila más alta (50px)', parseFloat(est.alto) >= 50, 'alto=' + est.alto);
   }
 
-  // atajo 'n' abre y Esc cierra
+  // atajo 'n' abre la alta rápida y Esc cierra
   await page.keyboard.press('n');
-  ok("tecla 'n' abre el modal", await page.waitForSelector('#modal.on', { timeout: 2000 }).then(() => true).catch(() => false));
+  ok("tecla 'n' abre la alta rápida", await page.waitForSelector('#qadd', { timeout: 2000, state: 'visible' }).then(() => true).catch(() => false));
+  ok('alta rápida recibe foco', await page.waitForFunction(() => document.activeElement?.id === 'qadd-in', null, { timeout: 2000 }).then(() => true).catch(() => false));
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(300);
-  ok('Escape cierra el modal', !(await page.evaluate(() => document.querySelector('#modal').classList.contains('on'))));
+  await page.waitForTimeout(200);
+  ok('Escape cierra la alta rápida', await page.evaluate(() => document.querySelector('#qadd').style.display === 'none'));
 
-  // creación por modal
-  await page.click('#btn-nueva');
+  // creación por alta rápida (tecla n, texto con fecha natural)
+  await page.keyboard.press('n');
+  await page.waitForSelector('#qadd', { state: 'visible' });
+  const manianaQ = await page.evaluate(() => new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }));
+  await page.fill('#qadd-in', 'Llamar al banco mañana');
+  await page.keyboard.press('Enter');
+  const qa = await page.waitForFunction(() => B.tareas.some((t) => t.nombre === 'Llamar al banco' && t.due), null, { timeout: 10000 }).then(() => true).catch(() => false);
+  const gQ = await page.evaluate(() => B.tareas.find((t) => t.nombre === 'Llamar al banco')?.gid || null);
+  ok('alta rápida: crea al pulsar Enter', qa, String(gQ));
+  ok('alta rápida: quita la fecha del título y la pone en due', await page.evaluate((mm) => B.tareas.find((t) => t.nombre === 'Llamar al banco')?.due === mm, manianaQ));
+  ok('alta rápida: se queda abierta y limpia para encadenar', await page.evaluate(() => document.querySelector('#qadd-in').value === '' && document.querySelector('#qadd').style.display !== 'none'));
+
+  // creación por modal completo (botón + Tarea → abrirNueva)
+  await page.evaluate(() => { cerrarQadd(); abrirNueva(); });
   await page.waitForSelector('#modal.on');
   const nOpts = await page.locator('#n-proy option').count();
   ok('select de proyectos con opciones', nOpts > 0, String(nOpts));
@@ -713,8 +726,9 @@ try {
   await page.click('.cab', { position: { x: 5, y: 5 } });
   await page.waitForTimeout(200);
   ok('Fecha rápida: clic fuera cierra el popover', !(await page.evaluate(() => document.querySelector('#fmenu').classList.contains('on'))));
-  // ---- fecha natural en el alta rápida ----
+  // ---- fecha natural en el modal completo ----
   await page.click('#btn-nueva');
+  await page.evaluate(() => abrirNueva());
   await page.waitForSelector('#modal.on');
   await page.fill('#n-nombre', 'Pagar la luz mañana');
   await page.waitForTimeout(300);
@@ -725,7 +739,7 @@ try {
   const f5 = await page.waitForFunction(([mm]) => B.tareas.some((t) => t.nombre === 'Pagar la luz' && t.due === mm), [maniana2], { timeout: 9000 }).then(() => true).catch(() => false);
   ok('fecha natural: título sin la frase y fecha persistida', f5);
   // si el usuario toca la fecha a mano, el título se queda tal cual
-  await page.click('#btn-nueva');
+  await page.evaluate(() => abrirNueva());
   await page.waitForSelector('#modal.on');
   await page.fill('#n-nombre', 'Comprar hoy');
   await page.waitForTimeout(250);
