@@ -181,12 +181,48 @@ try {
   ok('Objetivos: crear añade tarjeta', (await page.locator('.res-card.obj').count()) >= 7);
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
+  // ---- calendario mensual ----
+  await page.click('#pest button:has-text("Calendario")');
+  await page.waitForTimeout(500);
+  ok('Calendario: pinta la rejilla', (await page.locator('.cal-rejilla .cal-dia').count()) >= 28);
+  ok('Calendario: cabecera con los 7 días', (await page.locator('.cal-cab > div').count()) === 7);
+  ok('Calendario: las tareas del mes salen como chips', (await page.locator('.cal-t').count()) > 0, 'chips=' + (await page.locator('.cal-t').count()));
+  // los días con más de 3 tareas se marcan y el «+N más» abre la lista filtrada
+  const hayCarga = await page.locator('.cal-dia.carga').count();
+  const hayMas = await page.locator('.cal-mas').count();
+  ok('Calendario: día cargado marcado o «+N más» clicable', hayCarga > 0 || hayMas > 0, `carga=${hayCarga} mas=${hayMas}`);
+  if (hayMas) {
+    await page.locator('.cal-mas').first().click();
+    await page.waitForTimeout(500);
+    ok('Calendario: «+N más» filtra la lista por ese día', await page.evaluate(() => ST.vista === 'todas' && ST.q.length > 0), await page.evaluate(() => ST.vista + '|' + ST.q));
+    await page.evaluate(() => { ST.q = ''; guardar(); pintar(); });
+    await page.click('#pest button:has-text("Calendario")');
+    await page.waitForTimeout(400);
+  }
+  // navegar de mes y volver a hoy
+  const mesAntes = await page.evaluate(() => ST.calMes);
+  await page.click('.cal-nav button:has-text("›")');
+  await page.waitForTimeout(400);
+  ok('Calendario: «›» avanza de mes', (await page.evaluate(() => ST.calMes)) !== mesAntes, `${mesAntes} -> ${await page.evaluate(() => ST.calMes)}`);
+  await page.click('.cal-nav button:has-text("‹")');
+  await page.waitForTimeout(300);
+  ok('Calendario: «‹» vuelve al mes anterior', (await page.evaluate(() => ST.calMes)) === mesAntes, await page.evaluate(() => ST.calMes));
+  await page.click('.cal-nav button:has-text("Hoy")');
+  await page.waitForTimeout(400);
+  ok('Calendario: «Hoy» vuelve al mes actual', await page.evaluate(() => ST.calMes === hoyISO().slice(0, 7)), await page.evaluate(() => ST.calMes));
+  await page.screenshot({ path: '/tmp/ui-cal.png' });
+  await page.click('#pest button:has-text("Mis tareas")');
+  await page.waitForTimeout(400);
   // ---- timeline / gantt ----
   await page.click('#pest button:has-text("Timeline")');
   await page.waitForTimeout(500);
   const filasTl = await page.locator('.tl-row:not(.tl-cab)').count();
   ok('Timeline: pinta filas con fecha', filasTl > 0, 'filas=' + filasTl);
   ok('Timeline: barra de hoy visible', await page.locator('.tl-hoy').count() > 0);
+  // la etiqueta lleva el punto del proyecto; las vencidas se marcan para no tener que leer títulos
+  ok('Timeline: etiqueta con el punto del proyecto', (await page.locator('.tl-lab .tl-proy').count()) === filasTl, 'proy=' + (await page.locator('.tl-lab .tl-proy').count()));
+  const hayVenc = await page.evaluate(() => B.tareas.some((t) => t.vencida));
+  if (hayVenc) ok('Timeline: las vencidas llevan marca roja', (await page.locator('.tl-lab .tl-venc').count()) > 0, 'marcas=' + (await page.locator('.tl-lab .tl-venc').count()));
   await page.screenshot({ path: '/tmp/ui-tl.png' });
   const t1 = page.locator('.tl-bar').first();
   const box = await t1.boundingBox();
