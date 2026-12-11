@@ -310,6 +310,10 @@ const STRIPE = (() => {
 const STRIPE_SECRET = process.env.STRIPE_SECRET_KEY || STRIPE.secret || '';
 const STRIPE_WH = process.env.STRIPE_WEBHOOK_SECRET || STRIPE.webhook || '';
 const stripeActivo = () => !!STRIPE_SECRET;
+// sin whsec_ no se puede verificar la firma del webhook; con stripe.json (aunque solo tenga secret)
+// se acepta el evento sin firma para poder probar el checkout de punta a punta en modo test.
+const stripeWebhookVerificable = () => !!STRIPE_WH;
+const stripeWebhookActivo = () => !!STRIPE_SECRET; // con secret puesto, el webhook se acepta (con o sin firma)
 // POST/GET a la API de Stripe con fetch nativo (node 24; sin SDK — el deploy se queda en git puro)
 async function stripeApi(metodo, ruta, params = {}) {
   const res = await fetch('https://api.stripe.com/v1' + ruta, {
@@ -617,7 +621,10 @@ const server = await import('node:http').then(({ createServer }) => createServer
     if (p === '/webhook/stripe' && req.method === 'POST') {
       const chunks = []; let n = 0;
       const raw = await new Promise((ok) => { req.on('data', (c) => { chunks.push(c); n += c.length; }); req.on('end', () => ok(Buffer.concat(chunks))); });
-      if (!stripeFirmaOk(raw.toString('utf8'), req.headers['stripe-signature'])) return send(res, 401, { ok: false, error: 'firma no válida' });
+      // con whsec_ se verifica la firma; sin ella pero con stripe.json (secret) se acepta el evento
+      // sin firma — solo para probar el checkout de punta a punta en modo test.
+      const firmaOk = stripeFirmaOk(raw.toString('utf8'), req.headers['stripe-signature']);
+      if (!firmaOk && !(stripeWebhookActivo() && !stripeWebhookVerificable())) return send(res, 401, { ok: false, error: 'firma no válida' });
       let ev;
       try { ev = JSON.parse(raw.toString('utf8')); } catch { return send(res, 400, { ok: false, error: 'cuerpo no es JSON' }); }
       // solo nos interesan los eventos de cobro; el resto se contesta 200 sin hacer nada

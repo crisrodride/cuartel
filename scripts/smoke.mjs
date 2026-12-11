@@ -35,7 +35,7 @@ function check(nombre, cond, detalle = '') {
 try {
   arrancar('node', ['scripts/mock-asana.mjs'], { MOCK_PORT: '8999' });
   await sleep(600);
-  arrancar('node', ['server.mjs'], { PORT: '8881', MATRIZ_NOAUTH: '1', MATRIZ_DB: DB, MATRIZ_DATA: SDATA, ASANA_TOKEN: 'smoke', ASANA_API: 'http://localhost:8999/1.0', WEBHOOK_SECRETO: 'smokewh' });
+  arrancar('node', ['server.mjs'], { PORT: '8881', MATRIZ_NOAUTH: '1', MATRIZ_DB: DB, MATRIZ_DATA: SDATA, ASANA_TOKEN: 'smoke', ASANA_API: 'http://localhost:8999/1.0', WEBHOOK_SECRETO: 'smokewh', STRIPE_SECRET_KEY: 'sk_test_prueba' });
   await sleep(1200);
 
   const est = await get('http://localhost:8881/api/estado');
@@ -234,8 +234,16 @@ try {
   const vb = await fetch('http://localhost:8881/variante/b', { redirect: 'manual' });
   check('ya no hay variante B: redirige a / y comun.js vive', vb.status === 302 && vb.headers.get('location') === '/' && vc.status === 200 && (await vc.text()).includes('/api/tarea/'), `b=${vb.status} comun=${vc.status}`);
 
+  // ---- stripe: con secret de prueba, el webhook acepta eventos sin firma (modo test) ----
+  // el evento va contra el usuario 'carda' y reescribe usuarios.json (MATRIZ_DATA lo comparte el 8882),
+  // así que el 8882 se arranca más abajo y ve la clave que espera. Ver bloque de auth.
+  const whSinFirma = await fetch('http://localhost:8881/webhook/stripe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'checkout.session.completed', data: { object: { client_reference_id: 'carda' } } }) });
+  check('webhook stripe sin firma pero con secret -> 200 (modo test)', whSinFirma.status === 200, String(whSinFirma.status));
+  const checkoutPro = await fetch('http://localhost:8881/stripe/checkout?plan=pro', { headers: { Cookie: 'matriz=x' } });
+  check('checkout pro con secret puesto no es 503', checkoutPro.status !== 503, String(checkoutPro.status));
   // P2-5: auth con clave que lleva ':' en el password
   fs.writeFileSync(path.join(SDATA, 'auth.txt'), 'carda:to:ken\n');
+  fs.writeFileSync(path.join(SDATA, 'usuarios.json'), JSON.stringify([{ id: 'carda', nombre: 'Cristian', clave: 'to:ken', admin: true, vista: 'completa', asana: ['Cristian'] }], null, 2) + '\n');
   arrancar('node', ['server.mjs'], { PORT: '8882', MATRIZ_DB: '/tmp/matriz-smoke-auth.db', MATRIZ_DATA: SDATA, ASANA_TOKEN: 'smoke', ASANA_API: 'http://localhost:8999/1.0' });
   await sleep(1200);
   const rAuth = await fetch('http://localhost:8882/api/board');
