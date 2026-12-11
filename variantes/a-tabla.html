@@ -12,6 +12,10 @@
 <style>
   main { max-width: min(1680px, 100%); margin: 0 auto; padding: 16px 24px 70px; }
   #avisos.on { border-color: var(--acento); color: var(--acento); }
+  /* indicador de sync en curso (⟳): el estado de arriba deja de mentir con un «hace N min»
+     mientras el POST /api/sync está en vuelo */
+  .est-sinc { color: var(--acento); font-weight: 600; animation: estpulsar 1.2s ease-in-out infinite; }
+  @keyframes estpulsar { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
   #avisos:not(.on) { animation: campanela 4s ease-in-out infinite; }
   @keyframes campanela { 0%, 90%, 100% { transform: none; } 92% { transform: rotate(14deg); } 95% { transform: rotate(-12deg); } 97% { transform: rotate(6deg); } }
   .barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
@@ -460,7 +464,7 @@
   <div class="top-1">
     <h1>⚓ Enfoque <span id="quien" style="font-size:12px;font-weight:500;opacity:.55"></span></h1><span class="esp"></span>
     <span class="estado" id="estado"></span>
-    <button class="ic" onclick="sincronizarAhora().then(cargar).catch(e=>toast('Sync falló: '+e.message))" title="Sincronizar con Asana">⟳</button>
+    <button class="ic" onclick="syncConIndicador().then((r) => { if (r) toast(r.total + ' tareas al día'); }).catch((e) => toast('Sync falló: ' + e.message))" title="Sincronizar con Asana">⟳</button>
     <button class="ic" id="avisos" onclick="activarAvisos()" title="Avisos push en este dispositivo">🔔</button>
     <span class="u-wrap"><button class="u-av" id="u-av" onclick="toggleUsuario(event)" title="Tu cuenta y ajustes">—</button>
       <div class="u-menu" id="u-menu">
@@ -524,6 +528,7 @@
 <script>
 let B = null;
 let NOTIFS = []; // notificaciones reales de Asana (comentarios/menciones), cacheadas en el cliente
+let SINCRONIZANDO = false; // sync en curso: el indicador de arriba lo dice en vez de parecer que nada pasa
 const ST = Object.assign({ vista: 'matriz', q: '', agrupar: 'fecha', soloMias: true, cerrados: {}, filtro: 'todas', modo: 'lista', dens: 'normal' }, JSON.parse(localStorage.getItem('enfoque-a') || '{}'));
 // una sola vez: con la Matriz integrada (flujo + decidir dentro), el panel por defecto pasa a ser la Matriz
 if (!ST._mat) { ST._mat = true; if (ST.vista === 'mis') ST.vista = 'matriz'; }
@@ -1285,7 +1290,7 @@ function onboardingHtml() {
     ${admin
       ? `<button class="bt pri" onclick="abrirNueva()">+ Añadir mi primera tarea</button>
     <div style="color:var(--mut);font-size:12.5px;margin-top:12px">Pulsa <b>n</b> para alta rápida · <b>/</b> para buscar · <b>?</b> para ver los atajos</div>`
-      : `<button class="bt" onclick="sincronizarAhora()">🔄 Sincronizar con Asana</button>
+      : `<button class="bt" onclick="syncConIndicador().then((r) => { if (r) toast(r.total + ' tareas al día'); }).catch((e) => toast('Sync falló: ' + e.message))">🔄 Sincronizar con Asana</button>
     <div style="color:var(--mut);font-size:12.5px;margin-top:12px">¿Sin tareas tras sincronizar? Pide proyectos a Cristian · <b>?</b> para ver los atajos</div>`}
   </div>`;
 }
@@ -1322,7 +1327,9 @@ function copiarForm(slug) {
   (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Enlace copiado')).catch(() => mostrarEnlace('Enlace del formulario', u));
 }
 function pintar() {
-  $('#estado').textContent = (B.modo === 'demo' ? 'DEMO · ' : '') + 'Asana ' + haceCuanto(B.synced_at);
+  $('#estado').innerHTML = SINCRONIZANDO
+    ? '<span class="est-sinc">⟳ sincronizando…</span>'
+    : (B.modo === 'demo' ? 'DEMO · ' : '') + 'Asana ' + haceCuanto(B.synced_at);
   const bn = $('#btn-nueva'); if (bn) bn.style.display = B.usuario && B.usuario.admin ? '' : 'none';
   pestanas(); barra(); pintarTabla(); pintaBadge(); pintaSel();
 }
@@ -1380,7 +1387,7 @@ async function abrirFicha(gid) {
     // de la sync): se dice qué pasa y se reintenta, en vez de dejar un panel vacío con ✕.
     $('#ficha-cuerpo').innerHTML = `<div class="f-cab"><div class="f-titwrap"><h2>Tarea no disponible todavía</h2></div>
       <div class="f-tools"><button class="ic" onclick="cerrarFicha()" title="Cerrar (Esc)">✕</button></div></div>
-      <div class="f-sec"><div class="f-empty">${esc(e.message || 'No se pudo cargar')} · <span class="linkt" onclick="abrirFicha(FICHA)">reintentar</span> · <span class="linkt" onclick="sincronizarAhora().then(() => abrirFicha(FICHA))">sincronizar con Asana</span></div></div>`;
+      <div class="f-sec"><div class="f-empty">${esc(e.message || 'No se pudo cargar')} · <span class="linkt" onclick="abrirFicha(FICHA)">reintentar</span> · <span class="linkt" onclick="syncConIndicador().then(() => abrirFicha(FICHA))">sincronizar con Asana</span></div></div>`;
   }
 }
 function cerrarFicha() { FICHA = null; $('#fondo-ficha').classList.remove('on'); $('#ficha').classList.remove('on'); if (location.hash.startsWith('#tarea/')) history.replaceState(null, '', location.pathname + location.search); }
@@ -1680,7 +1687,7 @@ document.addEventListener('keydown', (e) => {
   if (FICHA || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === '?') { e.preventDefault(); abrirAtajos(); return; } // la ayuda se promete en el onboarding
   if (e.key === '/') { const s = $('#barra input[type=search]'); if (s) { e.preventDefault(); s.focus(); s.select(); } return; }
-  if (e.key === 's') { e.preventDefault(); sincronizarAhora().then(cargar).catch((err) => toast('Sync falló: ' + err.message)); return; }
+  if (e.key === 's') { e.preventDefault(); syncConIndicador().then((r) => { if (r) toast(r.total + ' tareas al día'); }).catch((err) => toast('Sync falló: ' + err.message)); return; }
   if (e.key === 'n') { e.preventDefault(); abrirQadd(); return; } // alta rápida; el modal completo sigue en el botón
   if (e.key === 'a') { e.preventDefault(); abrirBuzon(); return; }
   if (e.key === 't' && MODO_TAB.includes(ST.vista)) { e.preventDefault(); setModo(ST.modo === 'tablero' ? 'lista' : 'tablero'); return; }
