@@ -113,8 +113,11 @@
   .barras { display: flex; align-items: flex-end; gap: 3px; height: 96px; margin-top: 10px; }
   .barras .col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; height: 100%; }
   .barras .bar { width: 100%; max-width: 24px; background: var(--pri, #f0685c); border-radius: 4px 4px 2px 2px; opacity: .85; }
-  .barras .col.zero .bar { background: var(--borde); }
+  /* día sin nada: ni barra ni ruido — una línea base fina y el número debajo */
+  .barras .col.zero .bar { display: none; }
+  .barras .col.zero::after { content: ''; width: 100%; max-width: 24px; height: 2px; background: var(--borde); border-radius: 1px; }
   .barras small { font-size: 9px; color: var(--mut); }
+  .barras .col.hoy small { color: var(--tx); font-weight: 700; }
   .obj-bar { height: 8px; background: var(--blando); border-radius: 5px; margin: 10px 0 9px; overflow: hidden; }
   .obj-bar > div { height: 100%; background: var(--ok); border-radius: 5px; transition: width .3s; }
   .obj-edit { display: flex; gap: 6px; }
@@ -139,7 +142,9 @@
   .tl-grid { position: relative; flex: 1; display: flex; height: 26px; align-items: center; }
   .tl-bar { position: absolute; top: 6px; bottom: 6px; background: var(--pri); border-radius: 4px; opacity: .9; cursor: pointer; min-width: 4px; }
   .tl-bar:hover { filter: brightness(1.08); }
-  .tl-bar.venc { background: var(--venc); opacity: .75; }
+  .tl-bar.venc { background: var(--venc); opacity: .85; }
+  .tl-bar.cerca { background: var(--hoy); opacity: .85; }
+  .tl-bar.lejos { background: color-mix(in srgb, var(--mut) 55%, var(--sup2)); }
   .tl-hoy { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--pri); z-index: 2; pointer-events: none; }
   .tl-mas { font-size: 12px; color: var(--mut); padding: 8px 2px; }
   /* ---- toggle lista/tablero ---- */
@@ -543,7 +548,7 @@ function pintaFiltrosPop() {
   const opt = (v) => `<option value="${esc(v)}">${esc(v)}</option>`;
   pop.innerHTML = `
     <div class="fp-row"><h4>Responsable</h4><input type="text" value="${esc(FILT.resp)}" list="fp-resp-list" placeholder="Cualquiera" oninput="FILT.resp=this.value.trim();guardarFilt();pintarTabla();pintaChipFiltros()"><datalist id="fp-resp-list">${resps.map(opt).join('')}</datalist></div>
-    <div class="fp-row"><h4>Estado</h4><select onchange="FILT.est=this.value;guardarFilt();pintarTabla();pintaChipFiltros()"><option value="">Cualquiera</option>${['Sin empezar', 'En proceso', 'En espera', 'En revisión'].map((e) => `<option value="${e}"${FILT.est === e ? ' selected' : ''}>${e}</option>`).join('')}</select></div>
+    <div class="fp-row"><h4>Estado</h4><select onchange="FILT.est=this.value;guardarFilt();pintarTabla();pintaChipFiltros()"><option value="">Cualquiera</option>${estadosUI().map((e) => `<option value="${e}"${FILT.est === e ? ' selected' : ''}>${e}</option>`).join('')}</select></div>
     <div class="fp-row"><h4>Fecha</h4>
       <div style="display:flex;gap:6px"><input type="date" title="Desde" value="${FILT.ini === 'sin' ? '' : FILT.ini}" onchange="FILT.ini=this.value;guardarFilt();pintarTabla();pintaChipFiltros()"><input type="date" title="Hasta" value="${FILT.fin === 'sin' ? '' : FILT.fin}" onchange="FILT.fin=this.value;guardarFilt();pintarTabla();pintaChipFiltros()"></div>
       <div class="fp-dias"><button onclick="FILT.ini=FILT.fin='';guardarFilt();pintaFiltrosPop();pintarTabla();pintaChipFiltros()">Quitar fecha</button><button onclick="FILT.ini=FILT.fin='sin';guardarFilt();pintaFiltrosPop();pintarTabla();pintaChipFiltros()">Sin fecha</button></div>
@@ -607,7 +612,8 @@ function pintarResumen() {
   const cntDia = Object.fromEntries(dias.map((d) => [d, 0]));
   hechas.forEach((x) => { if (cntDia[x.d] != null) cntDia[x.d]++; });
   const maxDia = Math.max(1, ...Object.values(cntDia));
-  const barras = `<div class="barras">${dias.map((d) => { const c = cntDia[d]; return `<div class="col ${c ? '' : 'zero'}" title="${d} · ${c} hecha${c === 1 ? '' : 's'}"><div class="bar" style="height:${c ? Math.max(6, Math.round((c / maxDia) * 82)) : 2}px"></div><small>${Number(d.slice(8))}</small></div>`; }).join('')}</div>`;
+  const hoyD = diaISO(0);
+  const barras = `<div class="barras">${dias.map((d) => { const c = cntDia[d]; return `<div class="col ${c ? '' : 'zero'} ${d === hoyD ? 'hoy' : ''}" title="${d} · ${c} hecha${c === 1 ? '' : 's'}">${c ? `<div class="bar" style="height:${Math.max(6, Math.round((c / maxDia) * 82))}px"></div>` : ''}<small>${Number(d.slice(8))}</small></div>`; }).join('')}</div>`;
   // vencidas por proyecto
   const venMap = new Map();
   B.tareas.forEach((t) => { if (t.vencida) venMap.set(t.proyecto, (venMap.get(t.proyecto) || 0) + 1); });
@@ -623,11 +629,22 @@ function pintarResumen() {
   // por estado
   const estMap = new Map();
   B.tareas.forEach((t) => { const e = t.estado || 'Sin empezar'; estMap.set(e, (estMap.get(e) || 0) + 1); });
-  const EST_ORDEN = ['Sin empezar', 'En proceso', 'En espera', 'En revisión'];
-  const estHtml = EST_ORDEN.filter((e) => estMap.has(e)).map((e) => `<div class="res-row"><span>${e}</span><div class="track"><div class="fill gris" style="width:${Math.round((estMap.get(e) / B.tareas.length) * 100)}%"></div></div><span class="n">${estMap.get(e)}</span></div>`).join('') || '<div class="vacio-txt2">Nada abierto.</div>';
+  const totalAb = B.tareas.length || 1; // sin tareas abiertas el porcentaje no se divide por 0
+  // los estados que de verdad hay en el board, en el orden canónico (antes se ignoraban los que no estaban en la lista fija)
+  const estHtml = estadosUI().filter((e) => estMap.has(e)).map((e) => `<div class="res-row"><span>${e}</span><div class="track"><div class="fill gris" style="width:${Math.round((estMap.get(e) / totalAb) * 100)}%"></div></div><span class="n">${estMap.get(e)}</span></div>`).join('') || '<div class="vacio-txt2">Nada abierto.</div>';
   const vencTot = B.tareas.filter((t) => t.vencida).length;
+  // qué toca ahora: vencidas + las que vence hoy. Es lo único que hay que hacer hoy; el resto es contexto.
+  const hoyIso = diaISO(0);
+  const tocaHoy = B.tareas.filter((t) => t.vencida || t.due === hoyIso);
+  const porVencer = tocaHoy.filter((t) => !t.vencida).sort((a, b) => (a.due || '').localeCompare(b.due || ''));
+  const yaVenc = tocaHoy.filter((t) => t.vencida).sort((a, b) => (a.due || '').localeCompare(b.due || ''));
+  const filaHoy = (t) => `<div class="res-row" onclick="abrirFicha('${t.gid}')"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(t.nombre)}">${esc(t.nombre)}</span><span class="n ${t.vencida ? 'rojo' : ''}">${t.vencida ? 'vencida' : 'hoy'}</span></div>`;
+  const hoyHtml = tocaHoy.length
+    ? [...yaVenc, ...porVencer].slice(0, 8).map(filaHoy).join('') + (tocaHoy.length > 8 ? `<div class="vacio-txt2">+${tocaHoy.length - 8} más</div>` : '')
+    : '<div class="vacio-txt2">Nada para hoy. Buen día para adelantar algo de la lista. 💪</div>';
   return `<div class="res">
     <div class="res-card"><h4>Ritmo</h4><div class="res-cuerpo"><div class="res-big">${h7} hechas<small>últimos 7 días · ${h30} en 30 días · ${vencTot} vencidas abiertas</small></div>${barras}</div></div>
+    <div class="res-card"><h4>Qué toca hoy</h4><div class="res-cuerpo">${hoyHtml}</div></div>
     <div class="res-card"><h4>Vencidas por proyecto</h4><div class="res-cuerpo">${venHtml}</div></div>
     <div class="res-card"><h4>Carga por persona (abiertas)</h4><div class="res-cuerpo">${carHtml}</div></div>
     <div class="res-card"><h4>Tareas por estado</h4><div class="res-cuerpo">${estHtml}</div></div>
@@ -742,8 +759,10 @@ function barra() {
     ${ST.vista === 'todas' ? `<label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>` : ''}`;
 }
 
-const ESTADOS_UI = ['Sin empezar', 'En proceso', 'En espera', 'En revisión'];
-const estSel = (t, cls = '') => `<select class="est ${{ 'En proceso': 'proceso', 'En espera': 'espera', 'En revisión': 'revision' }[t.estado] || ''} ${cls}" onchange="cambiaEstado('${t.gid}', this.value)" title="Estado: se guarda como etiqueta en Asana">${ESTADOS_UI.map((e) => `<option ${t.estado === e ? 'selected' : ''}>${e}</option>`).join('')}</select>`;
+// los estados son los 4 fijos del servidor (server.mjs ESTADOS); «Sin empezar» = sin etiqueta.
+// Si el servidor cambiara la lista, /api/board la trae en B.estados y se usa esa.
+const estadosUI = () => (B?.estados?.length ? B.estados : ['Sin empezar', 'En proceso', 'En espera', 'En revisión']);
+const estSel = (t, cls = '') => `<select class="est ${{ 'En proceso': 'proceso', 'En espera': 'espera', 'En revisión': 'revision' }[t.estado] || ''} ${cls}" onchange="cambiaEstado('${t.gid}', this.value)" title="Estado: se guarda como etiqueta en Asana">${estadosUI().map((e) => `<option ${t.estado === e ? 'selected' : ''}>${e}</option>`).join('')}</select>`;
 // selección múltiple: Shift+clic en una fila (o en una tarjeta del tablero) marca todas hasta aquí, como en Asana
 const SEL = new Set();
 function selTarea(ev, gid) {
@@ -875,7 +894,11 @@ function pintarTimeline() {
     const finI = idx(t.due);
     const iniI = Math.min(finI, idx(difD(t.due, hoy) <= 3 ? hoy : t.due));
     const w = Math.max(1, finI - iniI + 1);
-    return `<div class="tl-row"><div class="tl-lab" title="${esc(t.nombre)}" onclick="abrirFicha('${t.gid}')">${esc(t.nombre)}</div><div class="tl-grid">${diaHoy >= 0 ? `<span class="tl-hoy" style="left:calc(${(diaHoy * 100 / nDias).toFixed(3)}% + .5px)"></span>` : ''}<span class="tl-bar ${t.vencida ? 'venc' : ''}" style="left:${(iniI * 100 / nDias).toFixed(3)}%;width:${(w * 100 / nDias).toFixed(3)}%" onclick="abrirFicha('${t.gid}')" title="${esc(t.nombre)} · vence ${t.due}"></span></div></div>`;
+    // el color dice la urgencia: rojo vencida, ámbar dentro de 3 días, gris el resto.
+    // Antes todas eran del mismo salmón y el gantt no se leía de un vistazo.
+    const dias = difD(hoy, t.due);
+    const cls = t.vencida ? 'venc' : dias <= 3 ? 'cerca' : 'lejos';
+    return `<div class="tl-row"><div class="tl-lab" title="${esc(t.nombre)}" onclick="abrirFicha('${t.gid}')">${esc(t.nombre)}</div><div class="tl-grid">${diaHoy >= 0 ? `<span class="tl-hoy" style="left:calc(${(diaHoy * 100 / nDias).toFixed(3)}% + .5px)"></span>` : ''}<span class="tl-bar ${cls}" style="left:${(iniI * 100 / nDias).toFixed(3)}%;width:${(w * 100 / nDias).toFixed(3)}%" onclick="abrirFicha('${t.gid}')" title="${esc(t.nombre)} · vence ${t.due}"></span></div></div>`;
   }).join('') : '<div class="vacio-txt" style="padding:20px">Nada con fecha en este rango.</div>';
   if (ocultas) html += `<div class="tl-mas">+${ocultas} tareas con fecha fuera del alcance</div>`;
   return html + '</div>';
@@ -941,7 +964,7 @@ function pintarTablero(filtra) {
   else {
     let lista = ST.vista === 'mis' || ST.soloMias ? B.tareas.filter((t) => t.mia ?? t.asignado === B.usuario) : B.tareas;
     lista = filtra(lista);
-    cols = ESTADOS_UI.map((e) => ({ titulo: e, ts: lista.filter((t) => (t.estado || 'Sin empezar') === e), estado: e }));
+    cols = estadosUI().map((e) => ({ titulo: e, ts: lista.filter((t) => (t.estado || 'Sin empezar') === e), estado: e }));
   }
   const col = (c) => `<div class="kcol${c.cls ? ' ' + c.cls : ''}" data-col="${esc(c.titulo)}"><div class="kcol-cab">${esc(c.titulo)} <span class="cnt">${c.ts.length}</span></div>
     <div class="kcol-body" ${c.cuadrante != null ? `ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="this.classList.remove('drop');soltarCuadrante(event, ${c.cuadrante})"` : c.estado ? `ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="this.classList.remove('drop');soltarTablero(event, '${c.estado}')"` : ''}>${c.ts.length ? c.ts.map((t) => card(t, ST.vista !== 'hechas' && ST.vista !== 'decide')).join('') : `<div class="vacio-txt2">${c.estado || c.cuadrante != null ? 'Suelta aquí' : 'Vacío'}</div>`}</div></div>`;
@@ -1113,7 +1136,7 @@ async function pintarFicha() {
     </div>
     ${t.completed
       ? `<div class="f-seg"><button class="on" style="background:var(--ok);border-color:var(--ok)">✓ Completada</button></div>`
-      : `<div class="f-seg">${ESTADOS_UI.map((e) => `<button class="${estado === e ? 'on ' + (SEG_CLS[e] || '') : ''}" onclick="cambiaEstado('${t.gid}', '${e}')">${e}</button>`).join('')}</div>`}
+      : `<div class="f-seg">${estadosUI().map((e) => `<button class="${estado === e ? 'on ' + (SEG_CLS[e] || '') : ''}" onclick="cambiaEstado('${t.gid}', '${e}')">${e}</button>`).join('')}</div>`}
     <div class="f-datos">
       <div class="f-dato"><div class="lab">Vencimiento</div>
         <div class="f-fecha"><input type="date" id="f-fecha" value="${t.due || ''}" onchange="cambiaFecha(this.value)">${t.due && t.due < hoyISOm ? fechaChip(t) : ''}</div>

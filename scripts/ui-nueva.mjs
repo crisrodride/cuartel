@@ -158,8 +158,10 @@ try {
   // ---- vista Resumen ----
   await page.click('#pest button:has-text("Resumen")');
   await page.waitForTimeout(500);
-  ok('Resumen: 4 tarjetas', (await page.locator('.res-card').count()) === 4);
+  ok('Resumen: 5 tarjetas', (await page.locator('.res-card').count()) === 5);
   ok('Resumen: barras de 14 días', (await page.locator('.barras .col').count()) === 14);
+  ok('Resumen: día sin trabajo no pinta barra', (await page.locator('.barras .col.zero .bar').count()) === 0);
+  ok('Resumen: tarjeta «Qué toca hoy» con vencidas o de hoy', /vencida|hoy|Nada para hoy/.test((await page.textContent('.res-card:nth-child(2) .res-cuerpo')) || ''));
   await page.screenshot({ path: '/tmp/ui-res.png' });
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
@@ -393,7 +395,7 @@ try {
   // ---- resumen SIN recuadro: planas y sin scroll interno ----
   await page.click('#pest button:has-text("Resumen")');
   await page.waitForTimeout(500);
-  ok('Resumen: 4 cuerpos .res-cuerpo', (await page.locator('.res-card .res-cuerpo').count()) === 4);
+  ok('Resumen: 5 cuerpos .res-cuerpo', (await page.locator('.res-card .res-cuerpo').count()) === 5);
   const plano = await page.evaluate(() => {
     const c = document.querySelector('.res-card'), b = document.querySelector('.res-cuerpo');
     if (!c || !b) return { mal: true };

@@ -493,7 +493,7 @@ function board(usuario) {
   return {
     // nunca la clave en el JSON: el navegador ya tiene la cookie
     modo: fuente.modo, usuario: { id: u.id, nombre: u.nombre, admin: !!u.admin, vista: u.vista, plan: planDe(u) }, quien: u.nombre, synced_at: getMeta('synced_at'),
-    matriz, top3, bloqueados, proyectos, tareas: conBandera, hechas, responsables: sugResp,
+    matriz, top3, bloqueados, proyectos, tareas: conBandera, hechas, responsables: sugResp, estados: ESTADOS,
     dependencias: paresDep.map((d) => [d.task_gid, d.dep_gid]),
     nombres_proyecto: db.prepare('SELECT DISTINCT proyecto FROM tareas ORDER BY proyecto').all().map((x) => x.proyecto),
     formularios: u.admin ? db.prepare(`SELECT f.*, (SELECT COUNT(*) FROM intake i WHERE i.slug=f.slug) envios FROM formularios f ORDER BY f.creado DESC`).all() : [],
