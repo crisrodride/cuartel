@@ -174,6 +174,30 @@ try {
     await page.evaluate(() => { limpiarFiltros(); pintar(); });
     await page.click('#pest button:has-text("Resumen")');
     await page.waitForTimeout(400);
+    // el botón de filtros tiene que estar también en el Resumen: los chips se veían allí
+    // pero no había con qué ponerlos ni quitarlos salvo «Limpiar todo».
+    ok('Resumen: el botón de filtros está en la barra', (await page.locator('#barra .filt-env button').count()) === 1, 'bots=' + (await page.locator('#barra .filt-env button').count()));
+    await page.click('#barra .filt-env button');
+    await page.waitForTimeout(300);
+    ok('Resumen: el panel de filtros abre', await page.isVisible('#filt-pop.on'));
+    await page.fill('#filt-pop input[list="fp-resp-list"]', 'Nadie con este nombre');
+    await page.waitForTimeout(400);
+    ok('Resumen: escribir en el panel pone el filtro', await page.evaluate(() => FILT.resp === 'Nadie con este nombre'), await page.evaluate(() => FILT.resp));
+    ok('Resumen: el chip del panel se ve en la barra', /Responsable/.test((await page.textContent('#barra')) || ''), (await page.textContent('#barra'))?.slice(0, 100));
+    // el panel sigue abierto y el foco se queda donde se escribe: la barra se repinta entera
+    // pero el panel no, porque si no se perdería lo que se está tecleando.
+    ok('Resumen: el panel no se cierra al escribir', await page.isVisible('#filt-pop.on'));
+    ok('Resumen: el foco se queda en el campo del panel', await page.evaluate(() => document.activeElement?.getAttribute('list') === 'fp-resp-list'));
+    // con ese filtro no queda nada: el mensaje tiene que decir qué se está filtrando, en el
+    // mismo lenguaje que los chips (el rango de fechas se nombra igual, no «Desde: X»).
+    await page.click('#pest button:has-text("Mis tareas")');
+    await page.waitForTimeout(500);
+    const txtSin = (await page.textContent('#tabla')) || '';
+    ok('Sin resultados: dice qué se filtra, no un «Nada por aquí» mudo', txtSin.includes('Sin resultados') && txtSin.includes('Nadie con este nombre'), txtSin.slice(0, 120));
+    ok('Sin resultados: el rango de fechas se nombra como en el chip', !/Desde: /.test(txtSin), txtSin.slice(0, 120));
+    await page.evaluate(() => { limpiarFiltros(); pintar(); });
+    await page.click('#pest button:has-text("Resumen")');
+    await page.waitForTimeout(400);
   }
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
@@ -395,6 +419,18 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.fila', { timeout: 15000 });
   ok('Formularios: la fila existe tras envío público', (await page.locator('.fila.proy[data-slug="incidencias-ui"]').count()) > 0);
+  // los chips se veían en Formularios pero el botón para ponerlos no estaba
+  ok('Formularios: el botón de filtros está en la barra', (await page.locator('#barra .filt-env button').count()) === 1, 'bots=' + (await page.locator('#barra .filt-env button').count()));
+  await page.click('#barra .filt-env button');
+  await page.waitForTimeout(300);
+  ok('Formularios: el panel de filtros abre', await page.isVisible('#filt-pop.on'));
+  await page.fill('#filt-pop input[list="fp-proy-list"]', 'Rentals');
+  await page.waitForTimeout(400);
+  ok('Formularios: el filtro puesto se ve como chip', /Proyecto: Rentals/.test((await page.textContent('#barra')) || ''), (await page.textContent('#barra'))?.slice(0, 100));
+  await page.locator('#barra .chip-quit').first().click();
+  await page.waitForTimeout(400);
+  ok('Formularios: quitar el chip limpia el filtro', await page.evaluate(() => !FILT.proy), await page.evaluate(() => FILT.proy));
+  await page.evaluate(() => { limpiarFiltros(); pintar(); });
   // ---- atajo t alterna lista/tablero ----
   await page.keyboard.press('t');
   await page.waitForTimeout(500);

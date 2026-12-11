@@ -557,7 +557,13 @@ const coincideFiltros = (t) => {
 };
 // la búsqueda y los filtros se aplican igual en lista, tablero, calendario y timeline
 const coincideTodo = (t, q) => coincideQ(t, q) && coincideFiltros(t);
-const FILT_RESUMEN = () => FILTROS_ACT().map(([k, v]) => FILT_TXT[k] + ': ' + (v === 'sin' ? 'sin fecha' : v)).join(' · ');
+// el mismo texto que se lee en los chips de la barra: desde/hasta son un solo rango y se
+// nombran igual aquí, porque «Desde: X» junto a «Hasta: X» se lee como dos filtros distintos.
+const FILT_RESUMEN = () => {
+  const f = fechaLab();
+  const otros = FILTROS_ACT().filter(([k]) => !esFecha(k)).map(([k, v]) => FILT_TXT[k] + ': ' + v);
+  return [...(f ? [f] : []), ...otros].join(' · ');
+};
 const FILTROS_ACT = () => Object.entries(FILT).filter(([, v]) => v);
 // los filtros activos se ven como chips en la barra: saber qué se está filtrando sin abrir el panel.
 // Cada chip se quita con clic en la ✕; el de búsqueda es la propia ST.q.
@@ -804,26 +810,46 @@ function toggleVistaMenu(ev) {
 }
 
 function barra() {
+  // el panel de filtros vive DENTRO del innerHTML de la barra: si se repinta la barra mientras
+  // el panel está abierto, el nodo nuevo sale sin «on» y el panel se cierra solo. Pasar por
+  // aquí antes de devolver la barra mantiene el panel abierto y con lo que se estaba escribiendo.
+  const pop = $('#filt-pop');
+  const popAbierto = pop?.classList.contains('on');
+  // y con el foco dentro: si se repinta la barra mientras se teclea, el nodo con el foco se
+  // sustituye y el cursor salta al <body>. Se devuelve el foco al mismo campo.
+  const act = document.activeElement;
+  const idCampo = act && pop?.contains(act) ? (act.getAttribute('list') || act.tagName + ':' + (act.title || '')) : null;
+  const conservaFiltros = (html) => {
+    $('#barra').innerHTML = html;
+    if (!popAbierto) return;
+    pintaFiltrosPop();
+    $('#filt-pop').classList.add('on');
+    if (!idCampo) return;
+    const deVuelta = [...$('#filt-pop').querySelectorAll('input,datalist,select')].find((n) => (n.getAttribute('list') || n.tagName + ':' + (n.title || '')) === idCampo);
+    if (deVuelta && deVuelta.tagName !== 'DATALIST') { deVuelta.focus(); if (deVuelta.setSelectionRange && deVuelta.value) deVuelta.setSelectionRange(deVuelta.value.length, deVuelta.value.length); }
+  };
   const VISTA_BTN = VISTAS.length || ST.vistaId
     ? `<span class="vista-env"><button class="chip-f ${ST.vistaId ? 'act' : ''}" onclick="toggleVistaMenu(event)" title="Vistas guardadas: aplicar o guardar la configuración actual">Vistas ▾</button><div class="filt-pop vista-pop" id="vista-pop"></div></span>`
     : '';
-  if (ST.vista === 'decide' || ST.vista === 'proyectos') { $('#barra').innerHTML = TOG_VISTA() + VISTA_BTN + FILT_ENV() + chipFiltrosHtml(); return; }
-  if (ST.vista === 'res' || ST.vista === 'forms' || ST.vista === 'obj') { $('#barra').innerHTML = VISTA_BTN + chipFiltrosHtml(); return; }
+  if (ST.vista === 'decide' || ST.vista === 'proyectos') { conservaFiltros(TOG_VISTA() + VISTA_BTN + FILT_ENV() + chipFiltrosHtml()); return; }
+  // Resumen, Formularios y Objetivos también llevan el botón de filtros: los chips se veían
+  // allí pero no había con qué ponerlos ni quitarlos salvo «Limpiar todo».
+  if (ST.vista === 'res' || ST.vista === 'forms' || ST.vista === 'obj') { conservaFiltros(VISTA_BTN + FILT_ENV() + chipFiltrosHtml()); return; }
   if (ST.vista === 'cal' || ST.vista === 'tl') {
     if (!ST.calMes) ST.calMes = hoyISO().slice(0, 7);
-    $('#barra').innerHTML = `
+    conservaFiltros(`
       <input type="search" placeholder="Buscar…" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
       <div class="cal-nav"><button class="bt" onclick="calMover(-1)" title="Mes anterior">‹</button><span class="mes">${mesLargo()}</span><button class="bt" onclick="calMover(1)" title="Mes siguiente">›</button><button class="bt" onclick="ST.calMes=hoyISO().slice(0,7);guardar();pintarTabla()">Hoy</button></div>
       ${FILT_ENV()}
       ${VISTA_BTN}
       ${chipFiltrosHtml()}
-      <label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>`;
+      <label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>`);
     return;
   }
   const opts = ST.vista === 'matriz' ? [['cuadrante', 'Cuadrante']] : [['fecha', 'Fecha'], ['proyecto', 'Proyecto'], ['seccion', 'Sección'], ['nada', 'Sin agrupar']];
   if (!opts.some(([k]) => k === ST.agrupar)) ST.agrupar = opts[0][0];
   const FCHIPS = [['todas', 'Todas'], ['vencidas', 'Vencidas'], ['hoy', 'Hoy'], ['semana', '7 días']];
-  $('#barra').innerHTML = `
+  conservaFiltros(`
     ${TOG_VISTA()}
     <input type="search" placeholder="Buscar… (tecla /)" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
     <div class="chips">${FCHIPS.map(([k, n]) => `<button class="chip-f ${ST.filtro === k ? 'on' : ''}" onclick="ST.filtro='${k}';guardar();pintar()">${n}</button>`).join('')}</div>
@@ -831,7 +857,7 @@ function barra() {
     ${VISTA_BTN}
     ${chipFiltrosHtml()}
     ${ST.modo === 'lista' ? `<select onchange="ST.agrupar=this.value;guardar();pintarTabla()" title="Agrupar por">${opts.map(([k, n]) => `<option value="${k}" ${ST.agrupar === k ? 'selected' : ''}>Agrupar: ${n}</option>`).join('')}</select>` : ''}
-    ${ST.vista === 'todas' ? `<label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>` : ''}`;
+    ${ST.vista === 'todas' ? `<label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>` : ''}`);
 }
 
 // los estados son los 4 fijos del servidor (server.mjs ESTADOS); «Sin empezar» = sin etiqueta.
