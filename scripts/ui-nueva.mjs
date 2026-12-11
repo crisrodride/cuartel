@@ -461,6 +461,18 @@ try {
       ok('Matriz: arrastrar en la tira a 🔥 En proceso cambia el estado (Asana)', enProceso, `«${name.slice(0, 40)}»`);
     } else ok('Matriz: arrastrar en la tira a 🔥 En proceso cambia el estado (Asana)', false, 'no hay pendientes en la tira');
   }
+  // ---- mover de cuadrante desde la lista (sin arrastrar) ----
+  await page.click('.vto .vbt:has-text("Lista")');
+  await page.waitForTimeout(500);
+  ok('Matriz lista: columna Mover presente', (await page.locator('#tabla .d-mover select').count()) > 0);
+  {
+    const gid = await page.evaluate(() => (B.matriz[1]?.tareas || [])[0]?.gid || null);
+    if (gid) {
+      await page.locator(`#tabla .fila[data-gid="${gid}"] .d-mover select`).first().selectOption('0');
+      const mov = await page.waitForFunction((g) => (B.matriz[0]?.tareas || []).some((t) => t.gid === g), gid, { timeout: 12000 }).then(() => true).catch(() => false);
+      ok('Matriz lista: mover a otro cuadrante mueve la tarea', mov, 'gid=' + gid);
+    } else ok('Matriz lista: mover a otro cuadrante mueve la tarea', false, 'no hay tarea en cuadrante 1');
+  }
   // ---- pestaña Formularios (admin) + formulario público ----
   await page.click('#pest button:has-text("Formularios")');
   await page.waitForTimeout(400);
