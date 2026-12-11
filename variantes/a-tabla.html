@@ -215,6 +215,18 @@
   .filt-pop .fp-dias button { flex: 1; border: 1px solid var(--borde); background: var(--sup); color: var(--mut); font: inherit; font-size: 11px; padding: 4px 0; border-radius: 999px; cursor: pointer; }
   .filt-pop .fp-dias button:hover { border-color: var(--acento); color: var(--acento); }
   .filt-pop .fp-foot { display: flex; gap: 6px; justify-content: flex-end; border-top: 1px solid var(--blando); padding-top: 10px; }
+  /* vistas guardadas (estilo Asana): pestañas con nombre y menú de aplicación */
+  .vista-env { position: relative; display: inline-flex; }
+  .vista-pop { width: 280px; }
+  .vista-pop .vista-fila { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  .vista-pop .vista-fila:hover { background: var(--sup2); }
+  .vista-pop .vista-fila.on { background: color-mix(in srgb, var(--acento) 12%, transparent); color: var(--acento); }
+  .vista-pop .vf-n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vista-pop .vf-del { border: 0; background: none; color: var(--mut); cursor: pointer; font-size: 12px; padding: 2px 5px; border-radius: 6px; }
+  .vista-pop .vf-del:hover { color: var(--venc); background: var(--venc-bg); }
+  .vista-pop .vf-vacia { font-size: 12.5px; color: var(--mut); padding: 6px 2px 10px; }
+  .pest .vista-tab { color: var(--acento); }
+  .pest .vista-tab.on { font-weight: 700; }
   .f-cab h2 { font-size: 18px; font-weight: 700; line-height: 1.32; letter-spacing: -.015em; margin: 0; word-break: break-word; }
   .f-sec { padding: 14px 16px; border-bottom: 1px solid var(--borde); }
   .f-sec h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); margin: 0 0 9px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
@@ -431,6 +443,46 @@ const ST = Object.assign({ vista: 'matriz', q: '', agrupar: 'fecha', soloMias: t
 // una sola vez: con la Matriz integrada (flujo + decidir dentro), el panel por defecto pasa a ser la Matriz
 if (!ST._mat) { ST._mat = true; if (ST.vista === 'mis') ST.vista = 'matriz'; }
 if (ST.dens === 'compacta') document.body.dataset.dens = 'compacta';
+// ---- vistas guardadas (estilo Asana): presets con nombre de filtros/búsqueda/vista ----
+const VISTAS = (() => { try { const a = JSON.parse(localStorage.getItem('enfoque-vistas') || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } })();
+const guardarVistas = () => localStorage.setItem('enfoque-vistas', JSON.stringify(VISTAS));
+const VISTA_ACTIVA = () => VISTAS.find((v) => v.id === ST.vistaId) || null;
+// captura todo lo que define cómo se ve la tabla ahora (pestaña, búsqueda, filtros, chips, modo, agrupación)
+function capturaVista() {
+  return { vista: ST.vista, q: ST.q, filtro: ST.filtro, soloMias: ST.soloMias, modo: ST.modo, agrupar: ST.agrupar, filt: { ...FILT } };
+}
+function aplicaVista(c) {
+  ST.vista = c.vista; ST.q = c.q || ''; ST.filtro = c.filtro || 'todas';
+  ST.soloMias = !!c.soloMias; ST.modo = c.modo || 'lista'; ST.agrupar = c.agrupar || 'fecha';
+  for (const k of Object.keys(FILT)) FILT[k] = (c.filt && c.filt[k]) || '';
+  ST.vistaId = c.vistaId || null;
+  guardar(); guardarFilt();
+}
+function abrirGuardarVista() {
+  const nombre = window.prompt('Nombre de la vista (ej. «Vencidas de Antonio»)', '');
+  if (nombre === null) return;
+  const n = nombre.trim();
+  if (!n) return;
+  const id = 'v' + Date.now().toString(36);
+  VISTAS.push({ id, nombre: n.slice(0, 32), ...capturaVista(), vistaId: id });
+  ST.vistaId = id; guardar(); guardarVistas(); pintar();
+  toast('Vista «' + n + '» guardada');
+}
+function usarVista(id) {
+  const v = VISTAS.find((x) => x.id === id);
+  if (!v) return;
+  aplicaVista({ ...v, vistaId: id });
+  pintar();
+}
+function borrarVista(id) {
+  const i = VISTAS.findIndex((x) => x.id === id);
+  if (i < 0) return;
+  const [v] = VISTAS.splice(i, 1);
+  guardarVistas();
+  if (ST.vistaId === id) ST.vistaId = null;
+  guardar(); pintar();
+  toast('Vista «' + v.nombre + '» borrada');
+}
 // modo: 'lista' | 'tablero' — la vista de tablero (ex-variante B) es un formato más dentro de cada pestaña
 const MODO_TAB = ['mis', 'todas', 'matriz', 'decide', 'hechas', 'proyectos'];
 const FILTRO_OK = (t) => {
@@ -499,6 +551,7 @@ function cerrarFiltros() { const p = $('#filt-pop'); if (p) p.classList.remove('
 function limpiarFiltros() { for (const k of Object.keys(FILT)) FILT[k] = ''; guardarFilt(); pintaFiltrosPop(); pintarTabla(); pintaChipFiltros(); }
 // clic fuera del panel cierra, como en Asana
 document.addEventListener('click', (e) => { const p = $('#filt-pop'); if (p?.classList.contains('on') && !e.target.closest('.filt-env')) cerrarFiltros(); });
+document.addEventListener('click', (e) => { const p = $('#vista-pop'); if (p?.classList.contains('on') && !e.target.closest('.vista-env')) p.classList.remove('on'); });
 const guardar = () => localStorage.setItem('enfoque-a', JSON.stringify(ST));
 
 async function cargar() { B = await api('/api/board'); if ($('#quien')) $('#quien').textContent = B.quien ? '· ' + B.quien : ''; pintar(); pintaUsuario(); if (B.usuario && B.usuario.admin) cargarPlantillas(); }
@@ -612,22 +665,46 @@ function pestanas() {
     ['obj', 'Objetivos', (B.objetivos && B.objetivos.principal ? 1 : 0) + ((B.objetivos && B.objetivos.hijos ? B.objetivos.hijos.length : 0)), ''],
     ['hechas', 'Hechas', (B.hechas || []).length, ''],
   ];
-  $('#pest').innerHTML = P.map(([k, n, c, cls]) => `<button class="${ST.vista === k ? 'on' : ''}" onclick="ST.vista='${k}';guardar();pintar()">${n}<span class="n ${cls}">${c}</span></button>`).join('');
+  $('#pest').innerHTML = P.map(([k, n, c, cls]) => `<button class="${ST.vista === k && !ST.vistaId ? 'on' : ''}" onclick="ST.vista='${k}';ST.vistaId=null;guardar();pintar()">${n}<span class="n ${cls}">${c}</span></button>`).join('')
+    + VISTAS.map((v) => `<button class="vista-tab ${ST.vistaId === v.id ? 'on' : ''}" onclick="usarVista('${v.id}')" title="Vista guardada: ${esc(v.nombre)}">${esc(v.nombre)}</button>`).join('');
 }
 
 const TOG_VISTA = () => MODO_TAB.includes(ST.vista) ? `<span class="vto"><button class="vbt ${ST.modo === 'lista' ? 'on' : ''}" onclick="setModo('lista')" title="Ver como lista">☰&#8201;Lista</button><button class="vbt ${ST.modo === 'tablero' ? 'on' : ''}" onclick="setModo('tablero')" title="Ver como tablero de columnas">▦&#8201;Tablero</button></span>` : '';
 const FILT_ENV = () => `<span class="filt-env"><button class="chip-f ${hayFiltros() ? 'act' : ''}" onclick="toggleFiltros(event)" title="Filtrar por responsable, estado, fecha o proyecto">Filtros${hayFiltros() ? ' •' : ''} ▾</button><div class="filt-pop" id="filt-pop"></div></span>`;
 function setModo(m) { ST.modo = m; guardar(); pintar(); }
+// menú de vistas guardadas (estilo Asana): aplicar una existente o guardar la configuración actual
+function pintaVistaPop() {
+  const pop = $('#vista-pop');
+  if (!pop) return;
+  pop.innerHTML = `
+    <div class="fp-row"><h4>Tus vistas</h4>
+      ${VISTAS.length ? VISTAS.map((v) => `<div class="vista-fila ${ST.vistaId === v.id ? 'on' : ''}" onclick="usarVista('${v.id}')"><span class="vf-n">${esc(v.nombre)}</span><button class="vf-del" title="Borrar esta vista" onclick="event.stopPropagation();borrarVista('${v.id}')">✕</button></div>`).join('')
+      : '<div class="vf-vacia">Sin vistas guardadas todavía</div>'}
+    </div>
+    <div class="fp-foot"><button class="bt pri" onclick="abrirGuardarVista()">💾 Guardar la vista actual</button></div>`;
+}
+function toggleVistaMenu(ev) {
+  ev.stopPropagation();
+  const pop = $('#vista-pop');
+  if (!pop) return;
+  if (pop.classList.contains('on')) { pop.classList.remove('on'); return; }
+  pintaVistaPop();
+  pop.classList.add('on');
+}
 
 function barra() {
-  if (ST.vista === 'decide' || ST.vista === 'proyectos') { $('#barra').innerHTML = TOG_VISTA() + FILT_ENV(); return; }
-  if (ST.vista === 'res' || ST.vista === 'forms' || ST.vista === 'obj') { $('#barra').innerHTML = ''; return; }
+  const VISTA_BTN = VISTAS.length || ST.vistaId
+    ? `<span class="vista-env"><button class="chip-f ${ST.vistaId ? 'act' : ''}" onclick="toggleVistaMenu(event)" title="Vistas guardadas: aplicar o guardar la configuración actual">Vistas ▾</button><div class="filt-pop vista-pop" id="vista-pop"></div></span>`
+    : '';
+  if (ST.vista === 'decide' || ST.vista === 'proyectos') { $('#barra').innerHTML = TOG_VISTA() + VISTA_BTN + FILT_ENV(); return; }
+  if (ST.vista === 'res' || ST.vista === 'forms' || ST.vista === 'obj') { $('#barra').innerHTML = VISTA_BTN; return; }
   if (ST.vista === 'cal' || ST.vista === 'tl') {
     if (!ST.calMes) ST.calMes = hoyISO().slice(0, 7);
     $('#barra').innerHTML = `
       <input type="search" placeholder="Buscar…" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
       <div class="cal-nav"><button class="bt" onclick="calMover(-1)" title="Mes anterior">‹</button><span class="mes">${mesLargo()}</span><button class="bt" onclick="calMover(1)" title="Mes siguiente">›</button><button class="bt" onclick="ST.calMes=hoyISO().slice(0,7);guardar();pintarTabla()">Hoy</button></div>
       ${FILT_ENV()}
+      ${VISTA_BTN}
       <label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>`;
     return;
   }
@@ -639,6 +716,7 @@ function barra() {
     <input type="search" placeholder="Buscar… (tecla /)" value="${esc(ST.q)}" oninput="ST.q=this.value;pintarTabla()">
     <div class="chips">${FCHIPS.map(([k, n]) => `<button class="chip-f ${ST.filtro === k ? 'on' : ''}" onclick="ST.filtro='${k}';guardar();pintar()">${n}</button>`).join('')}</div>
     ${FILT_ENV()}
+    ${VISTA_BTN}
     ${ST.modo === 'lista' ? `<select onchange="ST.agrupar=this.value;guardar();pintarTabla()" title="Agrupar por">${opts.map(([k, n]) => `<option value="${k}" ${ST.agrupar === k ? 'selected' : ''}>Agrupar: ${n}</option>`).join('')}</select>` : ''}
     ${ST.vista === 'todas' ? `<label class="tog"><input type="checkbox" ${ST.soloMias ? 'checked' : ''} onchange="ST.soloMias=this.checked;guardar();pintarTabla()"> Solo mías</label>` : ''}`;
 }
@@ -1203,6 +1281,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#modal')?.classList.contains('on')) { cerrarNueva(); return; }
   if (e.key === 'Escape' && FICHA) { cerrarFicha(); return; }
   if (e.key === 'Escape' && $('#filt-pop')?.classList.contains('on')) { cerrarFiltros(); return; }
+  if (e.key === 'Escape' && $('#vista-pop')?.classList.contains('on')) { $('#vista-pop').classList.remove('on'); return; }
   if (e.key === 'Escape' && SEL.size) { limpiarSel(); return; }
   const el = e.target;
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
