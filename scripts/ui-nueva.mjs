@@ -354,6 +354,36 @@ try {
   ok('Decide tablero: Aprobar retira la tarjeta', decDespues === decAntes - 1, decAntes + '→' + decDespues);
   await page.click('.vto .vbt:has-text("Lista")');
   await page.waitForTimeout(400);
+  // ---- Decide en lista: búsqueda/filtros, selección en bloque y ficha ----
+  {
+    ok('Decide lista: filas con data-gid', (await page.locator('#tabla .fila.decide[data-gid]').count()) > 0);
+    await page.evaluate(() => { ST.q = 'zzz-nada'; guardar(); pintar(); });
+    await page.waitForTimeout(400);
+    const txtDec = (await page.textContent('#tabla')) || '';
+    ok('Decide lista: búsqueda vacía muestra «Sin resultados», no el mensaje mudo',
+      txtDec.includes('Sin resultados') && txtDec.includes('zzz-nada') && !txtDec.includes('Nada esperando tu decisión'), txtDec.slice(0, 100));
+    await page.click('#tabla button:has-text("Limpiar filtros")');
+    await page.waitForTimeout(400);
+    ok('Decide lista: «Limpiar filtros» vuelve a las filas', (await page.locator('#tabla .fila.decide[data-gid]').count()) > 0);
+    // selección: primer clic marca, shift+clic marca el rango (la barra de selección aparece)
+    const gids = await page.evaluate(() => [...document.querySelectorAll('#tabla .fila.decide')].map((f) => f.dataset.gid));
+    if (gids.length >= 2) {
+      await page.click(`#tabla .fila.decide[data-gid="${gids[0]}"]`);
+      await page.waitForTimeout(150);
+      await page.click(`#tabla .fila.decide[data-gid="${gids[1]}"]`, { modifiers: ['Shift'] });
+      await page.waitForTimeout(250);
+      const selN = await page.evaluate(() => document.querySelectorAll('#tabla .fila.decide.sel').length);
+      ok('Decide lista: shift+clic selecciona en bloque', selN === 2, 'sel=' + selN);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(200);
+    } else ok('Decide lista: shift+clic selecciona en bloque', true, 'menos de 2 filas, se omite');
+    // el título abre la ficha sin deseleccionar
+    await page.click(`#tabla .fila.decide[data-gid="${gids[0]}"] .linkt`);
+    const fichaAbre = await page.waitForSelector('#ficha.on', { timeout: 3000 }).then(() => true).catch(() => false);
+    ok('Decide lista: el título abre la ficha', fichaAbre);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+  }
   // ---- arrastrar entre cuadrantes en el tablero de Matriz ----
   await page.click('#pest button:has-text("Matriz")');
   await page.waitForTimeout(400);

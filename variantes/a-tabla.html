@@ -1096,13 +1096,14 @@ function pintarTabla() {
   if (ST.vista === 'matriz') {
     html = CAB + B.matriz.map((c, i) => bloqueGrupo('q' + i, c.seccion, filtra(c.tareas), i === 0 ? 'venc' : '')).join('') + tiraMatriz(filtra);
   } else if (ST.vista === 'decide') {
+    const bl = filtra(B.bloqueados);
     html = `<div class="cab decide"><div></div><div>Bloqueado por Cristian</div><div>Fecha</div><div>Proyecto</div><div style="text-align:right">Decisión</div></div>`
-      + (B.bloqueados.length ? B.bloqueados.map((t) => `<div class="fila decide">
+      + (bl.length ? bl.map((t) => `<div class="fila decide" data-gid="${t.gid}" onclick="selTarea(event, '${t.gid}')">
         <div><span class="av vacio"></span></div>
-        <div class="tit"><span class="t" title="${esc(t.nombre)}">${esc(t.nombre)}</span><a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener">↗</a></div>
+        <div class="tit"><span class="t linkt" title="Abrir ficha (clic normal; Shift+clic selecciona en bloque)" onclick="event.stopPropagation();abrirFicha('${t.gid}')">${esc(t.nombre)}</span><a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener">↗</a></div>
         <div class="d-fecha">${fechaChip(t)}</div><div class="d-proy">${chipProy(t.proyecto)}</div>
         <div class="dec"><button class="bt pri" onclick="decide('${t.gid}','aprobado')">Aprobar</button><button class="bt" onclick="decide('${t.gid}','cambios')">Cambios</button><button class="bt pel" onclick="decide('${t.gid}','rechazado')">Rechazar</button></div>
-      </div>`).join('') : '<div class="vacio-txt" style="padding:20px">Nada esperando tu decisión.</div>');
+      </div>`).join('') : (B.bloqueados.length ? vacioFiltroHtml() : '<div class="vacio-txt" style="padding:20px">Nada esperando tu decisión.</div>'));
   } else if (ST.vista === 'hechas') {
     const h = filtra(B.hechas || []);
     html = `<div class="cab h"><div></div><div>Tarea</div><div>Proyecto</div><div>Hecha</div><div title="Devolver a pendientes">↺</div></div>`
@@ -1151,7 +1152,9 @@ function vacioFiltroHtml() {
     <button class="bt" onclick="limpiarBusqueda()">Limpiar filtros</button>
   </div>`;
 }
-function limpiarBusqueda() { ST.q = ''; ST.filtro = 'todas'; limpiarFiltros(); guardar(); pintar(); }
+// limpiar el mensaje de «sin resultados» quita también «Solo mías»: si no, el botón deja el
+// filtro que vacía la lista a medias y hay que pulsar dos veces para ver el trabajo otra vez.
+function limpiarBusqueda() { ST.q = ''; ST.filtro = 'todas'; ST.soloMias = false; limpiarFiltros(); guardar(); pintar(); }
 // «Hechas» vacía: distinguimos entre «no has cerrado nada» y «esto es un filtro que no deja nada»
 function hechasVacioHtml() {
   const hayHechas = (B?.hechas || []).length > 0;
@@ -1238,7 +1241,14 @@ async function deshecha(gid) {
 let FICHA = null; let FICHA_T = null; let RESP = []; let DEPS = [];
 async function abrirFicha(gid) {
   FICHA = gid; $('#fondo-ficha').classList.add('on'); $('#ficha').classList.add('on');
-  await pintarFicha();
+  try { await pintarFicha(); }
+  catch (e) {
+    // la tarea puede no estar aún en el espejo (acaban de crearse, o el enlace #tarea/ llegó antes
+    // de la sync): se dice qué pasa y se reintenta, en vez de dejar un panel vacío con ✕.
+    $('#ficha-cuerpo').innerHTML = `<div class="f-cab"><div class="f-titwrap"><h2>Tarea no disponible todavía</h2></div>
+      <div class="f-tools"><button class="ic" onclick="cerrarFicha()" title="Cerrar (Esc)">✕</button></div></div>
+      <div class="f-sec"><div class="f-empty">${esc(e.message || 'No se pudo cargar')} · <span class="linkt" onclick="abrirFicha(FICHA)">reintentar</span> · <span class="linkt" onclick="sincronizarAhora().then(() => abrirFicha(FICHA))">sincronizar con Asana</span></div></div>`;
+  }
 }
 function cerrarFicha() { FICHA = null; $('#fondo-ficha').classList.remove('on'); $('#ficha').classList.remove('on'); if (location.hash.startsWith('#tarea/')) history.replaceState(null, '', location.pathname + location.search); }
 async function pintarFicha() {
