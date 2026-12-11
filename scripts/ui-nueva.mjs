@@ -64,16 +64,25 @@ try {
     ok('lista: fila más alta (50px)', parseFloat(est.alto) >= 50, 'alto=' + est.alto);
   }
 
-  // atajo 'n' abre la alta rápida y Esc cierra
+  // atajo 'n' abre el modal completo y Shift+n la alta rápida; Esc cierra
   await page.keyboard.press('n');
-  ok("tecla 'n' abre la alta rápida", await page.waitForSelector('#qadd', { timeout: 2000, state: 'visible' }).then(() => true).catch(() => false));
+  ok("tecla 'n' abre el modal de nueva tarea", await page.waitForSelector('#modal.on', { timeout: 2000 }).then(() => true).catch(() => false));
+  // el foco del modal llega con un retardo (60ms); hay que dejarlo llegar y luego dejar que
+  // sueltaFoco lo devuelva, o el Escape se lo come el input y N no abre nada
+  await page.waitForFunction(() => document.activeElement?.id === 'n-nombre', null, { timeout: 2000 }).catch(() => {});
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#modal').classList.contains('on'), null, { timeout: 3000 }).catch(() => {});
+  await page.waitForFunction(() => document.activeElement?.id !== 'n-nombre', null, { timeout: 3000 }).catch(() => {});
+  ok('Escape cierra el modal', await page.evaluate(() => !document.querySelector('#modal').classList.contains('on')));
+  await page.keyboard.press('N');
+  ok('Shift+n abre la alta rápida', await page.waitForSelector('#qadd', { timeout: 2000, state: 'visible' }).then(() => true).catch(() => false));
   ok('alta rápida recibe foco', await page.waitForFunction(() => document.activeElement?.id === 'qadd-in', null, { timeout: 2000 }).then(() => true).catch(() => false));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   ok('Escape cierra la alta rápida', await page.evaluate(() => document.querySelector('#qadd').style.display === 'none'));
 
-  // creación por alta rápida (tecla n, texto con fecha natural)
-  await page.keyboard.press('n');
+  // creación por alta rápida (Shift+n, texto con fecha natural)
+  await page.keyboard.press('N');
   await page.waitForSelector('#qadd', { state: 'visible' });
   const manianaQ = await page.evaluate(() => new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }));
   await page.fill('#qadd-in', 'Llamar al banco mañana');
@@ -90,6 +99,8 @@ try {
   ok('alta rápida: hint con la fecha detectada y el título limpio', /📅/.test(hintQ) && hintQ.includes('Pagar la luz'), String(hintQ));
 
   // el proyecto de la rápida se elige en su propia barra: se crea en el elegido y se recuerda
+  await page.keyboard.press('N');
+  await page.waitForSelector('#qadd', { state: 'visible' });
   await page.fill('#qadd-in', 'Tarea en proyecto elegido');
   await page.evaluate(() => {
     const sel = document.querySelector('#qadd-proy');
@@ -108,8 +119,24 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
 
-  // creación por modal completo (botón + Tarea → abrirNueva)
-  await page.evaluate(() => { cerrarQadd(); abrirNueva(); });
+  // la rápida arranca con lo que haya en el buscador: no se escribe dos veces
+  await page.evaluate(() => { ST.q = 'buscar y crear'; guardar(); pintar(); });
+  await page.waitForTimeout(150);
+  await page.keyboard.press('N');
+  await page.waitForSelector('#qadd', { state: 'visible' });
+  const prefill = await page.inputValue('#qadd-in');
+  ok('alta rápida: arranca con el texto del buscador', prefill === 'buscar y crear', prefill);
+  await page.fill('#qadd-in', 'Tarea del buscador');
+  await page.keyboard.press('Enter');
+  const pb = await page.waitForFunction(() => B.tareas.some((t) => t.nombre === 'Tarea del buscador'), null, { timeout: 10000 }).then(() => true).catch(() => false);
+  ok('alta rápida: crea la tarea del buscador', pb);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { ST.q = ''; guardar(); pintar(); });
+
+  // creación por modal completo (el botón «+ Tarea» abre el modal, no la rápida)
+  await page.evaluate(() => cerrarQadd());
+  await page.click('#btn-nueva');
   await page.waitForSelector('#modal.on');
   const nOpts = await page.locator('#n-proy option').count();
   ok('select de proyectos con opciones', nOpts > 0, String(nOpts));
