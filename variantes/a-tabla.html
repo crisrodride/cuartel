@@ -2012,7 +2012,7 @@ function abrirEquipo() {
   $('#cfg-fondo').classList.add('on'); $('#equipo').classList.add('on');
   pintaEquipo();
 }
-function cerrarEquipo() { $('#cfg-fondo').classList.remove('on'); $('#equipo').classList.remove('on'); }
+function cerrarEquipo() { $('#cfg-fondo').classList.remove('on'); $('#equipo').classList.remove('on'); sueltaFoco($('#equipo')); }
 function cerrarTodo() { cerrarCfg(); cerrarAtajos(); cerrarEquipo(); cerrarBuzon(); }
 async function pintaEquipo() {
   const caja = $('#eq-lista');
