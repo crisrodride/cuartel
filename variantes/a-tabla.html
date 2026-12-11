@@ -504,7 +504,9 @@ function aplicaVista(c) {
   guardar(); guardarFilt();
 }
 function abrirGuardarVista() {
-  const nombre = window.prompt('Nombre de la vista (ej. «Vencidas de Antonio»)', '');
+  pedirNota('Nombre de la vista', 'Ej. «Vencidas de Antonio»').then((nombre) => { if (nombre === null) return; guardarVistaCon(nombre); });
+}
+function guardarVistaCon(nombre) {
   if (nombre === null) return;
   const n = nombre.trim();
   if (!n) return;
@@ -676,10 +678,10 @@ function pintaMenuPlantillas() {
 function togglePlantillas(e) { e.stopPropagation(); const m = $('#plant-menu'); pintaMenuPlantillas(); m.classList.toggle('on'); }
 async function usarPlantilla(i) {
   const p = PLANTILLAS[i]; if (!p) return;
-  const t = window.prompt('Título de la tarea (o deja el de la plantilla)', p.nombre);
+  const t = await pedirNota('Título de la tarea', 'Escribe el título, o deja el de la plantilla');
   if (t === null) return;
   $('#plant-menu').classList.remove('on');
-  try { const r = await api('/api/plantillas/usar', { method: 'POST', body: JSON.stringify({ nombre: p.nombre, titulo: t }) }); toast(`Creada «${r.nombre}» con ${r.subtareas} subtareas`); await cargar(); } catch (e) { toast('Error: ' + e.message); }
+  try { const r = await api('/api/plantillas/usar', { method: 'POST', body: JSON.stringify({ nombre: p.nombre, titulo: t || p.nombre }) }); toast(`Creada «${r.nombre}» con ${r.subtareas} subtareas`); await cargar(); } catch (e) { toast('Error: ' + e.message); }
 }
 document.addEventListener('click', (e) => { const m = $('#plant-menu'); if (m?.classList.contains('on') && !e.target.closest('#plant-env')) m.classList.remove('on'); });
 // ---- vista Resumen (reporting ligero desde los datos del board) ----

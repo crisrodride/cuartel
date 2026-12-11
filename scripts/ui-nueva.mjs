@@ -154,8 +154,11 @@ try {
   const nItems = await page.locator('#plant-menu .p-item').count();
   ok('menú de plantillas con opciones', nItems >= 2, String(nItems));
   const antesP = await page.evaluate(() => B.tareas.length);
-  page.once('dialog', (d) => d.accept('Alta UI desde plantilla'));
+  // el título ya no se pide con prompt() del navegador: se escribe en el modal de la app
   await page.click('#plant-menu .p-item >> nth=0');
+  await page.waitForSelector('.nota-caja', { timeout: 2000 });
+  await page.fill('.nota-in', 'Alta UI desde plantilla');
+  await page.click('.nota-pie [data-si]');
   await page.waitForTimeout(2000);
   const creadoP = await page.evaluate(() => B.tareas.find((t) => t.nombre === 'Alta UI desde plantilla') || null);
   ok('plantilla crea tarea con el título del diálogo', !!creadoP, creadoP ? '' : 'no aparece en el board');
