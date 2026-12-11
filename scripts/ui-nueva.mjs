@@ -170,6 +170,7 @@ try {
   await page.click('#pest button:has-text("Objetivos")');
   await page.waitForTimeout(600);
   ok('Objetivos: tarjetas con barra visibles', (await page.locator('.res-card.obj').count()) >= 6);
+  ok('Objetivos: sin meta se dice qué falta (no un «0 %» mudo)', /sin meta|faltan|cubierto/.test((await page.textContent('.res-card.obj')) || ''));
   await page.locator('.res-card.obj .obj-edit input').first().fill('500000');
   await page.locator('.res-card.obj .obj-edit button').first().click();
   await page.waitForTimeout(1000);
@@ -224,6 +225,12 @@ try {
   await page.click('.vto .vbt:has-text("Lista")');
   await page.waitForTimeout(400);
   ok('Tablero: vuelve a lista', (await page.locator('.fila.proy').count()) > 0);
+  ok('Proyectos: la fila tiene un «Ver tareas» clicable', (await page.locator('.fila.proy .ver-proy').count()) === await page.evaluate(() => B.proyectos.length));
+  await page.locator('.fila.proy .ver-proy').first().click();
+  await page.waitForTimeout(500);
+  ok('Proyectos: «Ver tareas» filtra por ese proyecto', await page.evaluate(() => ST.vista === 'todas' && ST.agrupar === 'seccion' && ST.q.length > 0), await page.evaluate(() => ST.vista + '/' + ST.agrupar + '/q=' + ST.q));
+  await page.evaluate(() => { ST.q = ''; ST.agrupar = 'fecha'; guardar(); pintarTabla(); });
+  await page.waitForTimeout(300);
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
   // ---- Decide en tablero con botones de decisión en la tarjeta ----
@@ -344,6 +351,18 @@ try {
   ok('ficha: devolver deja la tarea abierta', devOk);
   await page.evaluate(() => cerrarFicha());
   await page.waitForTimeout(300);
+  // ---- vista Hechas: el estado vacío explica qué es, no deja un «Nada hecho todavía» mudo ----
+  // (se entra por la pestaña: si el modo fuera tablero, pintarTabla pinta el tablero y no la lista)
+  await page.click('#pest button:has-text("Hechas")');
+  await page.waitForTimeout(500);
+  const txtHechas = (await page.textContent('#tabla')) || '';
+  const vacHechas = txtHechas.includes('Todavía no has cerrado nada');
+  ok('Hechas: estado vacío con explicación y salida',
+    !vacHechas || (txtHechas.includes('Mis tareas') && txtHechas.includes('historial')),
+    txtHechas.slice(0, 90));
+  ok('Hechas: la pestaña lleva a la vista de hechas', await page.evaluate(() => ST.vista === 'hechas'));
+  await page.click('#pest button:has-text("Mis tareas")');
+  await page.waitForTimeout(400);
   // ---- menú de usuario + ajustes + atajos + densidad ----
   ok('avatar de usuario visible', await page.isVisible('#u-av'));
   await page.click('#u-av');

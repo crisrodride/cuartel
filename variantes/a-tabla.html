@@ -80,6 +80,11 @@
   .form-nuevo input { background: var(--sup2); border: 1px solid var(--borde); color: var(--tx); border-radius: 8px; padding: 8px 11px; font-size: 13px; }
   .form-nuevo input#fo-tit { flex: 2 1 220px; } .form-nuevo input#fo-proy { flex: 1 1 140px; } .form-nuevo input#fo-sec { flex: 1 1 130px; } .form-nuevo input#fo-nota { flex: 2 1 200px; }
   .fila.proy > .sec { font-size: 11px; }
+  /* «ver tareas» de la fila de proyecto: antes era un «ver →» diminuto que nadie pulsaba */
+  .ver-proy { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--mut); border: 1px solid var(--borde); border-radius: 99px; padding: 3px 10px; background: var(--sup2); transition: .12s; }
+  .ver-proy .fle { transition: transform .12s; }
+  .fila.proy:hover .ver-proy { color: var(--acento); border-color: color-mix(in srgb, var(--acento) 45%, var(--borde)); background: color-mix(in srgb, var(--acento) 8%, var(--sup2)); }
+  .fila.proy:hover .ver-proy .fle { transform: translateX(2px); }
   #modal .pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--blando); }
   #modal .pie .bt { min-width: 96px; }
   @media (max-width: 480px) { #modal .dos { grid-template-columns: 1fr; } }
@@ -656,18 +661,23 @@ const eurK = (n) => new Intl.NumberFormat('es-ES').format(Math.round(Number(n) |
 function pintarObjetivos() {
   const O = B.objetivos || { principal: null, hijos: [] };
   const todos = O.principal ? [O.principal, ...(O.hijos || [])] : (O.hijos || []);
+  // Sin meta no hay porcentaje que calcular: la tarjeta dice qué falta en vez de enseñar «0 € · 0 %»
   const card = (o) => {
     const u = o.unidad || '€';
-    const pct = o.meta ? Math.min(100, Math.round((100 * o.actual) / o.meta)) : 0;
+    const meta = Number(o.meta) || 0;
+    const pct = meta ? Math.min(100, Math.round((100 * o.actual) / meta)) : 0;
+    const falta = meta ? Math.max(0, meta - Number(o.actual)) : 0;
     return `<div class="res-card obj">
       <h4>${o.principal ? '⭐ ' : ''}${esc(o.nombre)}</h4>
-      <div class="res-big">${eurK(o.actual)}<small>${esc(u)} · meta ${eurK(o.meta)} ${esc(u)} · ${pct}%</small></div>
+      <div class="res-big">${eurK(o.actual)}<small>${meta ? `de ${eurK(meta)} ${esc(u)} · ${pct}%${falta ? ` · faltan ${eurK(falta)} ${esc(u)}` : ' · objetivo cubierto ✓'}` : `sin meta · pon la cifra que quieres llegar`}</small></div>
       <div class="obj-bar"><div style="width:${pct}%"></div></div>
       <div class="obj-edit"><input id="ob-${o.id}" type="number" min="0" step="any" value="${Number(o.actual)}" aria-label="cifra actual de ${esc(o.nombre)}"><button class="bt" onclick="guardarObjetivo(${o.id})">guardar</button></div>
     </div>`;
   };
+  const sinMeta = todos.filter((o) => !(Number(o.meta) > 0)).length;
   return `<div class="res">
     ${todos.length ? todos.map(card).join('') : '<div class="vacio-txt" style="padding:20px">Sin objetivos todavía: crea el primero a la derecha.</div>'}
+    ${sinMeta ? `<div class="res-card"><h4>Qué falta</h4><div class="res-cuerpo"><div class="vacio-txt2">${sinMeta} de ${todos.length} objetivos no tienen meta. Sin meta la barra no significa nada: ponle una cifra a cada uno (o déjalo a 0 si aún no lo sabes) y aquí aparecerá el progreso real.</div></div></div>` : ''}
     <div class="res-card">
       <h4>Nuevo objetivo</h4>
       <input id="ob-nombre" placeholder="Nombre (ej: Alquileres activos)" maxlength="60">
@@ -955,7 +965,11 @@ function pintarTablero(filtra) {
   let cols = [];
   if (ST.vista === 'matriz') cols = B.matriz.map((c, i) => ({ titulo: c.seccion, ts: filtra(c.tareas), cls: i === 0 ? 'rojo' : '', cuadrante: i }));
   else if (ST.vista === 'decide') cols = [{ titulo: 'Bloqueado por Cristian', ts: filtra(B.bloqueados) }];
-  else if (ST.vista === 'hechas') cols = [{ titulo: 'Hechas', ts: filtra(B.hechas || []).slice(0, 60) }];
+  else if (ST.vista === 'hechas') {
+    const hs = filtra(B.hechas || []).slice(0, 60);
+    // columnas vacías: en vez de un «Vacío» mudo, el mismo texto explicativo de la vista en lista
+    cols = [{ titulo: 'Hechas', ts: hs, vacio: hs.length ? '' : hechasVacioHtml() }];
+  }
   else if (ST.vista === 'proyectos') {
     cols = B.proyectos.map((p) => ({ titulo: p.nombre, ts: filtra(B.tareas.filter((t) => t.proyecto === p.nombre)) }));
     const sinP = filtra(B.tareas.filter((t) => !t.proyecto));
@@ -967,7 +981,7 @@ function pintarTablero(filtra) {
     cols = estadosUI().map((e) => ({ titulo: e, ts: lista.filter((t) => (t.estado || 'Sin empezar') === e), estado: e }));
   }
   const col = (c) => `<div class="kcol${c.cls ? ' ' + c.cls : ''}" data-col="${esc(c.titulo)}"><div class="kcol-cab">${esc(c.titulo)} <span class="cnt">${c.ts.length}</span></div>
-    <div class="kcol-body" ${c.cuadrante != null ? `ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="this.classList.remove('drop');soltarCuadrante(event, ${c.cuadrante})"` : c.estado ? `ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="this.classList.remove('drop');soltarTablero(event, '${c.estado}')"` : ''}>${c.ts.length ? c.ts.map((t) => card(t, ST.vista !== 'hechas' && ST.vista !== 'decide')).join('') : `<div class="vacio-txt2">${c.estado || c.cuadrante != null ? 'Suelta aquí' : 'Vacío'}</div>`}</div></div>`;
+    <div class="kcol-body" ${c.cuadrante != null ? `ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="this.classList.remove('drop');soltarCuadrante(event, ${c.cuadrante})"` : c.estado ? `ondragover="event.preventDefault();this.classList.add('drop')" ondragleave="this.classList.remove('drop')" ondrop="this.classList.remove('drop');soltarTablero(event, '${c.estado}')"` : ''}>${c.ts.length ? c.ts.map((t) => card(t, ST.vista !== 'hechas' && ST.vista !== 'decide')).join('') : (c.vacio || `<div class="vacio-txt2">${c.estado || c.cuadrante != null ? 'Suelta aquí' : 'Vacío'}</div>`)}</div></div>`;
   const extra = ST.vista === 'hechas' && (B.hechas || []).length > 60 ? `<div class="kcol"><div class="kcol-cab">…</div><div class="kcol-body"><div class="vacio-txt2">+${(B.hechas || []).length - 60} más (usa la lista)</div></div></div>` : '';
   return `<div class="ktab">${cols.map(col).join('')}${extra}</div>`;
 }
@@ -996,7 +1010,7 @@ function pintarTabla() {
         <div class="d-proy h-fecha">${chipProy(x.proyecto)}</div>
         <div class="sec">${x.completed_at ? haceCuanto(x.completed_at) : '—'}</div>
         <div><button class="bt" title="Devolver a pendientes" onclick="deshecha('${x.gid}')">↺</button></div>
-      </div>`).join('') : '<div class="vacio-txt" style="padding:20px">Nada hecho todavía.</div>');
+      </div>`).join('') : hechasVacioHtml());
   } else if (ST.vista === 'cal') {
     html = pintarCal();
   } else if (ST.vista === 'tl') {
@@ -1011,7 +1025,7 @@ function pintarTabla() {
     html = `<div class="cab proy"><div></div><div>Proyecto</div><div style="text-align:right">Abiertas</div><div style="text-align:right">Vencidas</div><div></div></div>`
       + B.proyectos.map((p) => `<div class="fila proy" onclick="ST.vista='todas';ST.soloMias=false;ST.q='${esc(p.nombre).replace(/'/g, "\\'")}';ST.agrupar='seccion';guardar();pintar()">
         <div><span class="sem ${p.color}"></span></div><div>${chipProy(p.nombre)}</div>
-        <div class="num">${p.abiertas}</div><div class="num" style="${p.vencidas ? 'color:var(--venc);font-weight:600' : ''}">${p.vencidas || '—'}</div><div class="num sec">ver →</div></div>`).join('');
+        <div class="num">${p.abiertas}</div><div class="num" style="${p.vencidas ? 'color:var(--venc);font-weight:600' : ''}">${p.vencidas || '—'}</div><div class="num sec ver-proy" title="Ver las tareas de ${esc(p.nombre)}">Ver tareas<span class="fle">→</span></div></div>`).join('');
   } else {
     let lista = ST.vista === 'mis' || ST.soloMias ? B.tareas.filter((t) => t.mia ?? t.asignado === B.usuario) : B.tareas;
     lista = filtra(lista);
@@ -1036,6 +1050,18 @@ function vacioFiltroHtml() {
   </div>`;
 }
 function limpiarBusqueda() { ST.q = ''; ST.filtro = 'todas'; limpiarFiltros(); guardar(); pintar(); }
+// «Hechas» vacía: distinguimos entre «no has cerrado nada» y «esto es un filtro que no deja nada»
+function hechasVacioHtml() {
+  const hayHechas = (B?.hechas || []).length > 0;
+  const filtrando = ST.q.trim() || ST.filtro !== 'todas' || hayFiltros() || ST.soloMias;
+  if (filtrando) return vacioFiltroHtml();
+  return `<div style="padding:38px 20px 44px;text-align:center">
+    <div style="font-size:30px">✅</div>
+    <b style="font-size:16px">Todavía no has cerrado nada</b>
+    <p style="color:var(--mut);max-width:440px;margin:8px auto 16px">Cuando marques una tarea como hecha, aparecerá aquí con la fecha en que la cerraste. Es el historial: sirve para ver el ritmo y para recuperar algo si la volviste a abrir sin querer.</p>
+    <button class="bt" onclick="ST.vista='mis';guardar();pintar()">Ir a Mis tareas</button>
+  </div>`;
+}
 // onboarding: primer uso, sin ninguna tarea abierta — texto distinto para quien no puede crear (solo el admin tiene token de Asana)
 function onboardingHtml() {
   const admin = B && B.usuario && B.usuario.admin;
