@@ -1240,7 +1240,11 @@ async function hecha(gid, el) {
 }
 async function decide(gid, d) {
   let nota = ''; if (d === 'cambios') { nota = prompt('¿Qué cambios?') || ''; if (!nota) return; }
-  try { await decidirTarea(gid, d, nota); cargar(); } catch (e) { toast('Error: ' + e.message); }
+  // optimista: la fila/tarjeta se aclara al instante; si el servidor falla, se deshace
+  const fila = document.querySelector(`.fila[data-gid="${gid}"], .kcard[data-gid="${gid}"]`);
+  if (fila) fila.classList.add('decidida');
+  try { await decidirTarea(gid, d, nota); await cargar(); if (fila) fila.remove(); }
+  catch (e) { if (fila) fila.classList.remove('decidida'); toast('Error: ' + e.message); }
 }
 async function cambiaEstado(gid, val) {
   try { await api(`/api/tarea/${gid}/estado`, { method: 'POST', body: JSON.stringify({ estado: val }) }); toast('Estado: ' + val); }
