@@ -42,6 +42,13 @@ try {
   ok('botón + Tarea visible al admin', await page.isVisible('#btn-nueva'));
   ok('panel por defecto: la Matriz integrada', await page.evaluate(() => ST.vista === 'matriz'));
   ok('Matriz lista: tira de flujo (4 estados + decidir) bajo los cuadrantes', (await page.locator('.tira .kcol').count()) === 5);
+  // el botón de vistas se ve desde el principio, sin necesidad de haber guardado ninguna
+  ok('botón Vistas visible sin vistas guardadas', await page.isVisible('#barra .vista-env button'));
+  await page.click('#barra .vista-env button');
+  await page.waitForTimeout(250);
+  ok('menú de vistas abre con explicación de vacío', await page.isVisible('#vista-pop.on') && ((await page.textContent('#vista-pop')) || '').includes('Sin vistas guardadas'));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
 
   // contenedor de tareas estilo Asana: ancho, sin caja
   {
@@ -561,6 +568,57 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
   ok('pendientes: Esc cierra', !(await page.evaluate(() => document.querySelector('#cfg').classList.contains('on'))));
+  // ---- Equipo: crear usuario limitado, cambiar su vista y borrarlo ----
+  await page.click('#u-av');
+  await page.waitForTimeout(250);
+  ok('menú de usuario: entrada de Equipo (admin)', await page.isVisible('#u-equipo'));
+  await page.click('#u-menu .u-item:has-text("Equipo")');
+  await page.waitForTimeout(600);
+  ok('equipo: panel abre con la lista', await page.isVisible('#equipo.on') && (await page.locator('#eq-lista .eq-fila').count()) >= 1);
+  await page.fill('#eq-nombre', 'Persona de prueba');
+  await page.fill('#eq-clave', 'clavelarga123');
+  await page.click('#equipo button:has-text("Añadir al equipo")');
+  const creado = await page.waitForFunction(() => (document.querySelector('#eq-lista')?.textContent || '').includes('persona-de-prueba'), { timeout: 6000 }).then(() => true).catch(() => false);
+  ok('equipo: crear usuario', creado);
+  // cambiar su vista a completa y volver a limitada
+  const cambioVista = await page.evaluate(async () => {
+    const sel = [...document.querySelectorAll('#eq-lista .eq-fila')].find((f) => f.textContent.includes('persona-de-prueba'))?.querySelector('select');
+    if (!sel) return false;
+    sel.value = 'completa';
+    sel.dispatchEvent(new Event('change'));
+    await new Promise((r) => setTimeout(r, 700));
+    const sel2 = [...document.querySelectorAll('#eq-lista .eq-fila')].find((f) => f.textContent.includes('persona-de-prueba'))?.querySelector('select');
+    return !!sel2 && sel2.value === 'completa';
+  });
+  ok('equipo: cambiar la vista de una persona se guarda', cambioVista);
+  // borrarla (confirm automático)
+  page.once('dialog', (d) => d.accept());
+  const borrado = await page.evaluate(async () => {
+    const fila = [...document.querySelectorAll('#eq-lista .eq-fila')].find((f) => f.textContent.includes('persona-de-prueba'));
+    fila?.querySelector('.bt.pel')?.click();
+    await new Promise((r) => setTimeout(r, 900));
+    return !(document.querySelector('#eq-lista')?.textContent || '').includes('persona-de-prueba');
+  });
+  ok('equipo: borrar usuario', borrado);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  // ---- Avisos (buzón): se abre, agrupa y cada fila abre su ficha ----
+  await page.click('#u-av');
+  await page.waitForTimeout(250);
+  ok('menú de usuario: entrada de Avisos', await page.isVisible('#u-buzon'));
+  await page.click('#u-menu .u-item:has-text("Avisos")');
+  await page.waitForTimeout(500);
+  ok('avisos: panel abre', await page.isVisible('#buzon.on'));
+  const hayAvisos = await page.evaluate(() => (document.querySelector('#buzon')?.textContent || '').length > 30);
+  ok('avisos: tiene contenido o mensaje de todo al día', hayAvisos);
+  const filaAviso = await page.locator('#buzon .bz-fila').first();
+  if (await filaAviso.count()) {
+    await filaAviso.click();
+    const fichaPorAviso = await page.waitForSelector('#ficha.on', { timeout: 4000 }).then(() => true).catch(() => false);
+    ok('avisos: una fila abre su ficha', fichaPorAviso);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+  } else ok('avisos: una fila abre su ficha', true, 'sin avisos que abrir, se omite');
   // ---- resumen SIN recuadro: planas y sin scroll interno ----
   await page.click('#pest button:has-text("Resumen")');
   await page.waitForTimeout(500);
@@ -627,6 +685,33 @@ try {
       return txt.includes('Empieza por aquí') && txt.includes('Añadir mi primera tarea');
     });
     ok('onboarding: sin tareas muestra guía con CTA', ob);
+  }
+  // ---- enlace directo #tarea/<gid> que aún no está en el espejo: se sincroniza y abre ----
+  {
+    const gDl = await page.evaluate(() => B.tareas.find((t) => !t.completed).gid);
+    // goto a la misma URL con hash no recarga: hay que forzar reload para que corra el arranque
+    await page.goto(BASE + '/#tarea/' + gDl, { waitUntil: 'domcontentloaded' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.fila', { timeout: 15000 });
+    const fichaDeep = await page.waitForSelector('#ficha.on', { timeout: 15000 }).then(() => true).catch(() => false);
+    ok('enlace #tarea/ abre la ficha al cargar', fichaDeep);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    // ahora simulamos «el enlace llegó antes de la sync»: la tarea sale del ESPEJO (borrado
+    // de la base de datos, no solo de B — el polling de 60 s reasigna B entero). Con el espejo
+    // sin la fila, /detalle responde 404 y abrirFicha debe dejar el panel de error con salida.
+    const abreSinEspejo = await page.evaluate(async (gg) => {
+      const db = window.__db || null;
+      await fetch(`/api/test/borrar-espejo/${gg}`, { method: 'POST' }).catch(() => {});
+      await abrirFicha(gg);
+      const txt = document.querySelector('#ficha-cuerpo').textContent;
+      const mal = txt.includes('no disponible') || txt.includes('reintentar');
+      await fetch(`/api/test/devolver-espejo/${gg}`, { method: 'POST' }).catch(() => {});
+      return mal;
+    }, gDl);
+    ok('ficha fuera del espejo: panel de error con salida, no panel vacío', abreSinEspejo, await page.evaluate(() => document.querySelector('#ficha-cuerpo')?.textContent?.slice(0, 80) || 'sin ficha'));
+    await page.evaluate(() => cerrarFicha());
+    await page.waitForTimeout(300);
   }
   // menú de usuario con enlace a precios
   await page.click('#u-av');

@@ -828,9 +828,10 @@ function barra() {
     const deVuelta = [...$('#filt-pop').querySelectorAll('input,datalist,select')].find((n) => (n.getAttribute('list') || n.tagName + ':' + (n.title || '')) === idCampo);
     if (deVuelta && deVuelta.tagName !== 'DATALIST') { deVuelta.focus(); if (deVuelta.setSelectionRange && deVuelta.value) deVuelta.setSelectionRange(deVuelta.value.length, deVuelta.value.length); }
   };
-  const VISTA_BTN = VISTAS.length || ST.vistaId
-    ? `<span class="vista-env"><button class="chip-f ${ST.vistaId ? 'act' : ''}" onclick="toggleVistaMenu(event)" title="Vistas guardadas: aplicar o guardar la configuración actual">Vistas ▾</button><div class="filt-pop vista-pop" id="vista-pop"></div></span>`
-    : '';
+  // el botón se ve siempre: sin vistas guardadas el menú explica que todavía no hay y ofrece
+  // guardar la actual. Antes solo aparecía a partir de la primera, así que nadie descubría
+  // que existía hasta que alguien le explicaba el concepto.
+  const VISTA_BTN = `<span class="vista-env"><button class="chip-f ${ST.vistaId ? 'act' : ''}" onclick="toggleVistaMenu(event)" title="Vistas guardadas: aplicar o guardar la configuración actual">Vistas ▾</button><div class="filt-pop vista-pop" id="vista-pop"></div></span>`;
   if (ST.vista === 'decide' || ST.vista === 'proyectos') { conservaFiltros(TOG_VISTA() + VISTA_BTN + FILT_ENV() + chipFiltrosHtml()); return; }
   // Resumen, Formularios y Objetivos también llevan el botón de filtros: los chips se veían
   // allí pero no había con qué ponerlos ni quitarlos salvo «Limpiar todo».
@@ -1779,10 +1780,17 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
     }
   } catch { /* el panel se pinta igual; el modal solo es un empujón */ }
 })();
-cargar().catch((e) => toast('No carga: ' + e.message)).then(() => {
-  // enlace directo a una ficha (#tarea/<gid>): la abre al terminar de cargar el board
+cargar().catch((e) => toast('No carga: ' + e.message)).then(async () => {
+  // enlace directo a una ficha (#tarea/<gid>): la abre al terminar de cargar el board.
+  // si la tarea aún no está en el espejo (sync en curso, o creada hace segundos),
+  // se fuerza una sync y se reintenta antes de rendirse — el enlace llegó desde Asana,
+  // así que la tarea existe; lo que falta es el espejo.
   const m = location.hash.match(/^#tarea\/([\w:.-]+)$/);
-  if (m && B && B.tareas.some((t) => t.gid === m[1])) abrirFicha(m[1]);
+  if (m && B && B.tareas.some((t) => t.gid === m[1])) { abrirFicha(m[1]); return; }
+  if (!m || !B) return;
+  toast('Buscando esa tarea en Asana…');
+  try { await api('/api/sync', { method: 'POST' }); await cargar(); } catch { /* se queda como está */ }
+  if (B && B.tareas.some((t) => t.gid === m[1])) abrirFicha(m[1]);
 });
 setInterval(() => { if (document.visibilityState === 'visible') cargar().catch(() => {}); }, 60000);
 </script>

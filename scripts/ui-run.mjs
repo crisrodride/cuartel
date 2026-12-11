@@ -41,7 +41,9 @@ arrancar('node', ['server.mjs'], {
   PORT, MATRIZ_DB: DB, MATRIZ_DATA: TMP,
   ASANA_TOKEN: 'prueba', ASANA_API: `http://localhost:${MOCK}/1.0`,
   // sin data/stripe.json el servidor avisa de las claves: así se puede comprobar el panel de pendientes
-  STRIPE_SECRET_KEY: 'sk_test_ENFOQUE_PRUEBA'
+  STRIPE_SECRET_KEY: 'sk_test_ENFOQUE_PRUEBA',
+  // habilita /api/test/borrar-espejo y /api/test/devolver-espejo (pruebas de UI)
+  MATRIZ_TEST: '1'
 }, 'server')
 await sleep(1400)
 

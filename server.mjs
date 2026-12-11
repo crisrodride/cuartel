@@ -703,6 +703,20 @@ const server = await import('node:http').then(({ createServer }) => createServer
       return send(res, 200, { pendientes: pendientesProducto() });
     }
 
+    // ---------- pruebas de UI: simular «la tarea aún no está en el espejo» ----------
+    // Solo en modo de pruebas (MATRIZ_TEST=1): borran y devuelven la fila del espejo para
+    // poder comprobar el panel de error de abrirFicha sin depender del timing de la sync.
+    if (process.env.MATRIZ_TEST && p.match(/^\/api\/test\/borrar-espejo\/([^/]+)$/)) {
+      const m2 = p.match(/^\/api\/test\/borrar-espejo\/([^/]+)$/);
+      db.prepare('DELETE FROM tareas WHERE gid=?').run(m2[1]);
+      return send(res, 200, { ok: true });
+    }
+    if (process.env.MATRIZ_TEST && p.match(/^\/api\/test\/devolver-espejo\/([^/]+)$/)) {
+      const m2 = p.match(/^\/api\/test\/devolver-espejo\/([^/]+)$/);
+      await syncSegura().catch(() => {});
+      return send(res, 200, { ok: true });
+    }
+
     // ---------- administración de usuarios (solo el admin): deja de editarse data/usuarios.json a mano ----------
     if (p === '/api/usuarios' && req.method === 'GET') {
       if (!usuarioActual(req)?.admin) return send(res, 403, { error: 'solo el admin gestiona usuarios' });
