@@ -350,6 +350,8 @@
   /* barra flotante de selección múltiple (asana: «3 seleccionadas · Hechas · Fecha…») */
   #selbar { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; background: var(--sup); border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 12px 36px rgba(15,23,42,.24); padding: 8px 10px; z-index: 55; max-width: 94vw; flex-wrap: wrap; }
   #selbar-n { font-size: 12.5px; font-weight: 650; color: var(--tx); padding: 0 4px; white-space: nowrap; }
+  .sel-est { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--mut); }
+  .sel-est select { height: 28px; border: 1px solid var(--borde); border-radius: 8px; background: var(--sup); color: var(--tx); font: inherit; font-size: 12.5px; padding: 0 6px; max-width: 130px; }
   .kcap { font-size: 11px; color: var(--mut); border: 1px solid var(--borde); border-radius: 6px; padding: 2px 7px; background: var(--sup2); white-space: nowrap; }
   .cfg-cab { display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--borde); position: sticky; top: 0; background: var(--sup); }
   .cfg-cab h2 { font-size: 15px; font-weight: 700; margin: 0; flex: 1; }
@@ -507,6 +509,7 @@
   <button class="bt" onclick="selFecha(1)" title="Mañana">Mañana</button>
   <button class="bt" onclick="selFecha(7)" title="+1 semana">+1 sem</button>
   <button class="bt" onclick="selFecha('')" title="Quitar la fecha">Sin fecha</button>
+  <span class="sel-est">Estado <select id="selbar-est" onchange="selEstado(this)" title="Cambiar el estado de todas las seleccionadas"></select></span>
   <button class="bt" onclick="limpiarSel()" title="Quitar la selección (Esc)">✕</button>
 </div>
 <script src="/variante/comun.js"></script>
@@ -923,6 +926,24 @@ function pintaSel() {
   if (!bar) return;
   bar.style.display = SEL.size ? 'flex' : 'none';
   if (SEL.size) $('#selbar-n').textContent = SEL.size + ' seleccionada' + (SEL.size > 1 ? 's' : '');
+  const sel = $('#selbar-est');
+  if (sel) {
+    // si todas comparten estado se muestra ese; si no, «—» (cambiarlo lo pone a todas)
+    const ts = [...SEL].map((g) => B.tareas.find((x) => x.gid === g));
+    const uno = ts.length && ts.every((t) => t && (t.estado || 'Sin empezar') === (ts[0].estado || 'Sin empezar')) ? (ts[0].estado || 'Sin empezar') : '';
+    sel.innerHTML = `<option value="">—</option>` + estadosUI().map((e) => `<option ${e === uno ? 'selected' : ''}>${e}</option>`).join('');
+  }
+}
+async function selEstado(sel) {
+  const val = sel.value; if (!val) return;
+  let ok = 0; const fails = [];
+  for (const gid of SEL) {
+    try { await api(`/api/tarea/${gid}/estado`, { method: 'POST', body: JSON.stringify({ estado: val }) }); ok++; } catch { fails.push(gid); }
+  }
+  limpiarSel();
+  if (fails.length) toast(`${ok} en ${val} · ${fails.length} no se pudo`);
+  else toast(ok + ' en ' + val);
+  await cargar();
 }
 function limpiarSel() { SEL.clear(); pintaSel(); }
 // el lote marca todas como hechas una a una y avisa si alguna falla: antes el fallo se tragaba
