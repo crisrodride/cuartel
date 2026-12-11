@@ -1231,7 +1231,7 @@ async function borrarForm(slug) {
 }
 function copiarForm(slug) {
   const u = location.origin + '/f/' + slug;
-  (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Enlace copiado')).catch(() => prompt('Copia el enlace:', u));
+  (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Enlace copiado')).catch(() => mostrarEnlace('Enlace del formulario', u));
 }
 function pintar() {
   $('#estado').textContent = (B.modo === 'demo' ? 'DEMO · ' : '') + 'Asana ' + haceCuanto(B.synced_at);
@@ -1381,7 +1381,29 @@ async function duplicarFicha() {
 function copiarEnlaceFicha() {
   if (!FICHA) return;
   const u = location.origin + '/#tarea/' + FICHA;
-  (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Enlace copiado — ábrelo en otro dispositivo o compártelo')).catch(() => prompt('Copia el enlace:', u));
+  (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Enlace copiado — ábrelo en otro dispositivo o compártelo')).catch(() => mostrarEnlace('Enlace de la tarea', u));
+}
+// si el portapapeles no se puede usar (navegador viejo, sin permiso), el enlace se muestra
+// seleccionado para copiarlo a mano: antes caía en el prompt() del navegador, que se ve distinto
+// y no permite seleccionar el texto de forma cómoda.
+function mostrarEnlace(titulo, url) {
+  const fondo = document.createElement('div');
+  fondo.id = 'nota-fondo';
+  fondo.innerHTML = `
+    <div class="nota-caja" role="dialog" aria-modal="true" aria-label="${esc(titulo)}">
+      <h3>${esc(titulo)}</h3>
+      <p style="font-size:12.5px;color:var(--mut);margin:0 0 10px">Tu navegador no pudo copiarlo. Cópialo a mano:</p>
+      <input class="nota-in" readonly value="${esc(url)}" onfocus="this.select()">
+      <div class="nota-pie"><button class="bt" data-no>Cerrar</button></div>
+    </div>`;
+  const cerrar = () => { document.removeEventListener('keydown', onKey, true); fondo.remove(); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); cerrar(); } };
+  fondo.addEventListener('click', (e) => { if (e.target === fondo) cerrar(); });
+  fondo.querySelector('[data-no]').addEventListener('click', cerrar);
+  document.addEventListener('keydown', onKey, true);
+  document.body.append(fondo);
+  const inp = fondo.querySelector('.nota-in');
+  setTimeout(() => { inp.focus(); inp.select(); }, 30);
 }
 async function cambiaFecha(v) {
   try { await api(`/api/tarea/${FICHA}/fecha`, { method: 'POST', body: JSON.stringify({ due: v }) }); toast(v ? 'Fecha: ' + v : 'Fecha quitada'); await cargar(); if (FICHA) await pintarFicha(); }
@@ -1803,7 +1825,8 @@ async function guardaProyectos(id, input) {
   catch (e) { toast('Error: ' + e.message); }
 }
 async function cambiaClave(id) {
-  const cl = prompt('Nueva clave para @' + id + ' (mín. 8 caracteres):');
+  // la clave se pide en el modal de la app (antes era el prompt() del navegador)
+  const cl = await pedirNota('Nueva clave para @' + id, 'Mínimo 8 caracteres');
   if (cl === null) return;
   if (cl.trim().length < 8) return toast('La clave debe tener al menos 8 caracteres');
   try { await api(`/api/usuario/${encodeURIComponent(id)}/clave`, { method: 'POST', body: JSON.stringify({ clave: cl.trim() }) }); toast('Clave cambiada ✓'); }
