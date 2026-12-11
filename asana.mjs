@@ -132,6 +132,18 @@ function asanaFuente({ token, base, workspace }) {
       await req(base, token, 'PATCH', `/notifications/${gid}`, { data: { read: true } });
       return { ok: true };
     },
+    // mover a otro proyecto: la API no tiene setProject; se rehace el array de memberships
+    // conservando los otros proyectos y se deja en la primera sección del nuevo.
+    async setProject(gid, pgid) {
+      const secs = await this.sections(pgid);
+      const j = await req(base, token, 'GET', `/tasks/${gid}?opt_fields=memberships.project.gid,memberships.section.gid`);
+      const memberships = (j.data.memberships || [])
+        .filter((m) => m.project?.gid !== pgid)
+        .map((m) => ({ project: m.project.gid, section: m.section?.gid }))
+        .concat([{ project: pgid, section: secs[0]?.gid ?? null }]);
+      await req(base, token, 'PUT', `/tasks/${gid}`, { data: { memberships } });
+      return { ok: true };
+    },
     // PUT memberships reemplaza las membresías: conservamos las de otros proyectos y cambiamos la sección de este
     async moveSection(gid, pgid, seccionNombre) {
       const secs = await this.sections(pgid);

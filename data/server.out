@@ -3,3 +3,4 @@
     at listenInCluster (node:net:2499:12)
     at Server.listen (node:net:2624:7)
     at file:///workspace/constructor/proyectos/matriz/server.mjs:1254:8
+[matriz] SIGTERM recibido -> salgo en orden

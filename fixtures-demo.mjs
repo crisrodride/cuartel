@@ -182,6 +182,13 @@ export function demoFuente() {
       const t = { gid: `t-${++n}`, name: nombre, completed: false, due_on: due || null, assignee: store.usuario, notes: '', tags: [], memberships: [{ project: { gid: proyecto_gid }, section: { gid: s?.gid } }] };
       store.tasks.push(t); return t;
     },
+    async setProject(gid, pgid) {
+      const t = store.tasks.find((x) => x.gid === gid); if (!t) throw new Error('tarea no encontrada');
+      const p = proy(pgid); if (!p) throw new Error('proyecto no encontrado');
+      const secs = store.sections[pgid] ?? [];
+      t.memberships = t.memberships.filter((m) => m.project.gid !== pgid).concat([{ project: { gid: pgid }, section: { gid: secs[0]?.gid ?? null } }]);
+      return { ok: true };
+    },
     async moveSection(gid, pgid, seccionNombre) {
       const t = store.tasks.find((x) => x.gid === gid); if (!t) throw new Error('tarea no encontrada');
       const s = (store.sections[pgid] ?? []).find((x) => x.name === seccionNombre);

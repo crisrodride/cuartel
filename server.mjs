@@ -949,6 +949,21 @@ const server = await import('node:http').then(({ createServer }) => createServer
       await syncSegura().catch(() => {}); // refresca el contador de subtareas de la fila
       return send(res, 200, { ok: true, gid: st.gid });
     }
+    // mover de proyecto: setProject en la fuente + espejo al instante; la sync de fondo confirma
+    if ((m = p.match(/^\/api\/tarea\/([^/]+)\/proyecto$/)) && req.method === 'POST') {
+      const { proyecto } = await cuerpo(req);
+      const t = db.prepare('SELECT * FROM tareas WHERE gid=?').get(m[1]);
+      if (!t) return send(res, 404, { error: 'tarea no está en el espejo (sincroniza)' });
+      const proy = (await fuente.projects()).find((x) => String(x.name).toLowerCase() === String(proyecto || '').trim().toLowerCase());
+      if (!proy) return send(res, 400, { error: `proyecto no conocido (${proyecto || 'vacío'})` });
+      if (proy.gid === t.proyecto_gid) return send(res, 200, { ok: true, gid: m[1], proyecto: proy.name, cambio: false });
+      try { await fuente.setProject(m[1], proy.gid); }
+      catch (e) { return send(res, 502, { error: 'Asana: ' + String(e?.message || e).slice(0, 160) }); }
+      db.prepare('UPDATE tareas SET proyecto=?, proyecto_gid=?, seccion=NULL, actualizado=? WHERE gid=?')
+        .run(proy.name, proy.gid, new Date().toISOString(), m[1]);
+      syncSegura().catch(() => {});
+      return send(res, 200, { ok: true, gid: m[1], proyecto: proy.name, cambio: true });
+    }
     // fecha: viaja a Asana (due_on) y al espejo; vacío = sin fecha
     if ((m = p.match(/^\/api\/tarea\/([^/]+)\/fecha$/)) && req.method === 'POST') {
       const { due } = await cuerpo(req);
