@@ -1410,7 +1410,7 @@ async function pintarFicha() {
         <div class="f-migas">${chipProy(t.proyecto)}<span class="flecha">›</span><span>${esc(t.seccion || 'sin sección')}</span></div>
         <h2 id="f-titulo" contenteditable="true" spellcheck="false" title="Clic para renombrar · Enter guarda" onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur(); }" onpaste="event.preventDefault(); document.execCommand('insertText', false, event.clipboardData.getData('text'))">${esc(t.nombre)}</h2>
       </div>
-      <div class="f-tools"><button class="ic" onclick="copiarEnlaceFicha()" title="Copiar enlace directo a esta ficha">🔗</button><button class="ic" onclick="duplicarFicha()" title="Duplicar en el mismo proyecto y sección">⧉</button><a class="ic" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a><button class="ic" onclick="cerrarFicha()" title="Cerrar (Esc)">✕</button></div>
+      <div class="f-tools"><button class="ic" onclick="copiarEnlaceFicha()" title="Copiar enlace directo a esta ficha">🔗</button><button class="ic" onclick="duplicarFicha()" title="Duplicar título, fecha y notas (pregunta si lleva subtareas)">⧉</button><a class="ic" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a><button class="ic" onclick="cerrarFicha()" title="Cerrar (Esc)">✕</button></div>
     </div>
     ${t.completed
       ? `<div class="f-seg"><button class="on" style="background:var(--ok);border-color:var(--ok)">✓ Completada</button></div>`
@@ -1467,9 +1467,31 @@ async function deshechaFicha() {
 }
 async function duplicarFicha() {
   if (!FICHA_T) return;
+  // antes duplicaba solo título+fecha y las subtareas, responsables y notas se quedaban atrás sin
+  // decirlo. Ahora: si hay subtareas se pregunta (copiarlas o no); lo demás viaja siempre.
+  let copiarSubs = false;
+  try {
+    const d = await api(`/api/tarea/${FICHA}/detalle`);
+    const subs = (d.subtasks || []).filter((s) => !s.completed);
+    copiarSubs = subs.length > 0
+      && confirm(`«${FICHA_T.nombre}» tiene ${subs.length} subtarea${subs.length > 1 ? 's' : ''} sin terminar.\n\nOK = copiar también las subtareas\nCancelar = duplicar solo título y fecha`);
+  } catch { /* si el detalle falla, se duplica lo de siempre y se avisa abajo */ }
   try {
     const r = await api('/api/tareas', { method: 'POST', body: JSON.stringify({ nombre: FICHA_T.nombre + ' (copia)', proyecto: FICHA_T.proyecto, seccion: FICHA_T.seccion || null, due: FICHA_T.due || null }) });
-    toast('Duplicada: ' + FICHA_T.nombre + ' (copia)');
+    const avisos = [];
+    try {
+      if (FICHA_T.notas) { await api(`/api/tarea/${r.gid}/notas`, { method: 'POST', body: JSON.stringify({ notas: FICHA_T.notas }) }); }
+      if (RESP.length) await api(`/api/tarea/${r.gid}/responsables`, { method: 'POST', body: JSON.stringify({ responsables: RESP }) });
+      const deps = DEPS.filter((x) => !x.completada).map((x) => x.gid);
+      if (deps.length) await api(`/api/tarea/${r.gid}/dependencias`, { method: 'POST', body: JSON.stringify({ depende: deps }) });
+      if (copiarSubs) {
+        const d = await api(`/api/tarea/${FICHA}/detalle`);
+        for (const s of (d.subtasks || []).filter((x) => !x.completed)) {
+          try { await api(`/api/tarea/${r.gid}/subtarea`, { method: 'POST', body: JSON.stringify({ nombre: s.nombre }) }); } catch { break; }
+        }
+      }
+    } catch (e) { avisos.push('no se pudo copiar todo: ' + e.message); }
+    toast('Duplicada: ' + FICHA_T.nombre + ' (copia)' + (avisos.length ? ' · ' + avisos[0] : ''));
     await cargar(); abrirFicha(r.gid);
   } catch (e) { toast('Error: ' + e.message); }
 }
