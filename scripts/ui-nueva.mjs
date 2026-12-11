@@ -199,6 +199,30 @@ try {
   ok('Calendario: pinta la rejilla', (await page.locator('.cal-rejilla .cal-dia').count()) >= 28);
   ok('Calendario: cabecera con los 7 días', (await page.locator('.cal-cab > div').count()) === 7);
   ok('Calendario: las tareas del mes salen como chips', (await page.locator('.cal-t').count()) > 0, 'chips=' + (await page.locator('.cal-t').count()));
+  // los títulos reales del calendario son largos («Decide: ¿compramos el dominio vinted.solvex.works
+  // con SSL anual?»). El chip tiene que dejar leer al menos dos líneas; si se queda en una sola
+  // línea con puntos, el calendario sirve para ver cuántas cosas hay y no para saber cuáles.
+  {
+    const med = await page.evaluate(() => {
+      const chips = [...document.querySelectorAll('.cal-t')].map((c) => {
+        const cs = getComputedStyle(c);
+        return {
+          texto: c.textContent.trim(),
+          clamp: cs.webkitLineClamp,
+          display: cs.display,
+          alto: c.getBoundingClientRect().height,
+          altoLinea: parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3,
+          scrollAlto: c.scrollHeight,
+        };
+      });
+      return { n: chips.length, masLargas: chips.filter((c) => c.texto.length > 24).length, chips };
+    });
+    ok('Calendario: los títulos se cortan a 2 líneas, no a 1 con puntos', med.chips.every((c) => c.clamp === '2'), JSON.stringify(med.chips.slice(0, 3).map((c) => c.clamp)));
+    ok('Calendario: el chip de título largo crece más de una línea',
+      med.chips.some((c) => c.texto.length > 24 && c.alto > c.altoLinea * 1.4),
+      JSON.stringify(med.chips.filter((c) => c.texto.length > 24).slice(0, 3)));
+    ok('Calendario: hay títulos largos que medir en el mes', med.masLargas > 0, 'largos=' + med.masLargas);
+  }
   // los días con más de 3 tareas se marcan y el «+N más» abre la lista filtrada
   const hayCarga = await page.locator('.cal-dia.carga').count();
   const hayMas = await page.locator('.cal-mas').count();
