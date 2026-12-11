@@ -404,6 +404,11 @@ try {
       await page.waitForTimeout(250);
       const selN = await page.evaluate(() => document.querySelectorAll('#tabla .fila.decide.sel').length);
       ok('Decide lista: shift+clic selecciona en bloque', selN === 2, 'sel=' + selN);
+      ok('Selección: la barra muestra el estado común', await page.isVisible('#selbar') && (await page.textContent('#selbar-est')).includes('—'));
+      await page.selectOption('#selbar-est', 'En proceso');
+      await page.waitForTimeout(1500);
+      const estOk = await page.evaluate(() => B.tareas.filter((t) => t.estado === 'En proceso').length >= 1);
+      ok('Selección: el estado se aplica a las seleccionadas', estOk);
       await page.keyboard.press('Escape');
       await page.waitForTimeout(200);
     } else ok('Decide lista: shift+clic selecciona en bloque', true, 'menos de 2 filas, se omite');
