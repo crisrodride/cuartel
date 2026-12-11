@@ -1381,6 +1381,9 @@ async function deshecha(gid) {
 let FICHA = null; let FICHA_T = null; let RESP = []; let DEPS = [];
 async function abrirFicha(gid) {
   FICHA = gid; $('#fondo-ficha').classList.add('on'); $('#ficha').classList.add('on');
+  // la URL refleja la ficha abierta: recargar o compartir no te devuelve a la lista.
+  // pushState no dispara hashchange, así que no se reentra en el listener.
+  history.pushState({ tarea: gid }, '', '#tarea/' + gid);
   // al abrir la ficha, los avisos de esa tarea dejan de contar: el badge del menú no se queda
   // con comentarios ya vistos. (el badge se recalcula al cerrar/pintar, no aquí: abrirFicha
   // puede fallar y entonces el aviso sigue contando)
@@ -1394,7 +1397,12 @@ async function abrirFicha(gid) {
       <div class="f-sec"><div class="f-empty">${esc(e.message || 'No se pudo cargar')} · <span class="linkt" onclick="abrirFicha(FICHA)">reintentar</span> · <span class="linkt" onclick="syncConIndicador().then(() => abrirFicha(FICHA))">sincronizar con Asana</span></div></div>`;
   }
 }
-function cerrarFicha() { FICHA = null; $('#fondo-ficha').classList.remove('on'); $('#ficha').classList.remove('on'); sueltaFoco($('#ficha')); if (location.hash.startsWith('#tarea/')) history.replaceState(null, '', location.pathname + location.search); }
+function cerrarFicha(desdeBack = false) {
+  FICHA = null; $('#fondo-ficha').classList.remove('on'); $('#ficha').classList.remove('on'); sueltaFoco($('#ficha'));
+  // si el hash apunta a una ficha y no venimos del botón atrás, se quita de la URL;
+  // si venimos del atrás, se deja el hash para no crear una entrada de historial nueva
+  if (!desdeBack && location.hash.startsWith('#tarea/')) history.replaceState(null, '', location.pathname + location.search);
+}
 async function pintarFicha() {
   if (!FICHA) return;
   const d = await api(`/api/tarea/${FICHA}/detalle`);
@@ -2133,6 +2141,12 @@ cargar().catch((e) => toast('No carga: ' + e.message)).then(async () => {
   toast('Buscando esa tarea en Asana…');
   try { await api('/api/sync', { method: 'POST' }); await cargar(); } catch { /* se queda como está */ }
   if (B && B.tareas.some((t) => t.gid === m[1])) abrirFicha(m[1]);
+});
+// el botón «atrás» del navegador: vuelve a la lista o abre la ficha a la que apunta el hash
+window.addEventListener('popstate', () => {
+  const m = location.hash.match(/^#tarea\/([\w:.-]+)$/);
+  if (m) { if (m[1] !== FICHA) abrirFicha(m[1]); }
+  else if (FICHA) cerrarFicha(true);
 });
 setInterval(() => { if (document.visibilityState === 'visible') cargar().catch(() => {}); }, 60000);
 </script>

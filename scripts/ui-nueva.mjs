@@ -891,6 +891,14 @@ try {
     ok('ficha fuera del espejo: panel de error con salida, no panel vacío', abreSinEspejo, await page.evaluate(() => document.querySelector('#ficha-cuerpo')?.textContent?.slice(0, 80) || 'sin ficha'));
     await page.evaluate(() => cerrarFicha());
     await page.waitForTimeout(300);
+    // al abrir una ficha la URL pasa a #tarea/<gid>: recargar o compartir no te devuelve a la lista
+    await page.evaluate(() => abrirFicha(B.tareas.find((t) => !t.completed).gid));
+    await page.waitForTimeout(400);
+    ok('la URL refleja la ficha abierta', (await page.evaluate(() => location.hash)) === '#tarea/' + await page.evaluate(() => FICHA), await page.evaluate(() => location.hash));
+    // el botón atrás devuelve a la lista sin abrir la ficha otra vez
+    await page.goBack();
+    await page.waitForTimeout(400);
+    ok('el botón atrás cierra la ficha', await page.evaluate(() => !document.querySelector('#ficha').classList.contains('on') && !location.hash.startsWith('#tarea/')), await page.evaluate(() => location.hash));
   }
   // menú de usuario con enlace a precios
   await page.click('#u-av');
