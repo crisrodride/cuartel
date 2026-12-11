@@ -158,6 +158,28 @@ try {
   const dup = await page.evaluate((gg) => { const t = B.tareas.find((x) => x.gid !== gg && /\(copia\)$/.test(x.nombre)); return t ? t.nombre : null; }, g2);
   const despues = await page.evaluate(() => B.tareas.length);
   ok('duplicar crea «(copia)» en Asana', !!dup && despues === antes + 1, (dup || 'sin copia') + ` ${antes}->${despues}`);
+  // duplicar con subtareas: pregunta y, si se aceptan, las copia a la nueva
+  const nomG2 = await page.evaluate((gg) => B.tareas.find((t) => t.gid === gg)?.nombre, g2);
+  await page.evaluate(async (gg) => {
+    await fetch(`/api/tarea/${gg}/subtarea`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ nombre: 'sub de prueba' }) });
+    await syncConIndicador(); // la sync del servidor va en diferido: sin esperar, el espejo sigue con el contador viejo
+  }, g2);
+  await page.waitForFunction((gg) => (B.tareas.find((t) => t.gid === gg) || {}).num_subtasks >= 1, g2, { timeout: 5000 });
+  // abrir la ficha con la subtarea ya puesta y duplicar aceptando el diálogo
+  await page.evaluate((gg) => abrirFicha(gg), g2);
+  await page.waitForSelector('#ficha.on');
+  await page.waitForTimeout(400);
+  page.once('dialog', (dlg) => dlg.accept());
+  await page.click('.f-cab .ic[title*="Duplicar"]');
+  await page.waitForTimeout(2500);
+  // la copia queda abierta (duplicarFicha hace abrirFicha(r.gid)): su detalle consulta a
+  // Asana-mock, la fuente de verdad; el contador del espejo puede ir por detrás
+  const copiaSubs = await page.evaluate(async () => {
+    const d = await (await fetch(`/api/tarea/${FICHA}/detalle`)).json();
+    return (d.subtasks || []).filter((s) => !s.completed).length;
+  });
+  ok('duplicar copia las subtareas cuando se aceptan', copiaSubs >= 1, 'subtasks de la copia: ' + copiaSubs);
+  await page.evaluate(() => cerrarFicha());
   // ---- plantillas: menú, creación con subtareas y fecha escalonada ----
   await page.evaluate(() => { cerrarFicha(); });
   await page.waitForTimeout(300);
