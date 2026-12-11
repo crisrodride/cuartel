@@ -126,6 +126,12 @@ function asanaFuente({ token, base, workspace }) {
       const j = await req(base, token, 'GET', '/notifications?opt_fields=gid,created_at,read,primary_subset,secondary_subset,action,resource_type,entity.resource.gid,entity.resource.name,entity.resource.assignee.name,created_by.name,created_by.gid&limit=25');
       return j.data || [];
     },
+    // marcar una notificación como leída en Asana (PATCH /notifications/:gid con {data:{read:true}}).
+    // Si Asana no expone la ruta con este token, el error lo absorbe quien la llame.
+    async marcarNotifLeida(gid) {
+      await req(base, token, 'PATCH', `/notifications/${gid}`, { data: { read: true } });
+      return { ok: true };
+    },
     // PUT memberships reemplaza las membresías: conservamos las de otros proyectos y cambiamos la sección de este
     async moveSection(gid, pgid, seccionNombre) {
       const secs = await this.sections(pgid);

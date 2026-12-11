@@ -602,6 +602,62 @@ try {
   ok('equipo: borrar usuario', borrado);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
+  // ---- badge de avisos: baja al abrir la ficha y aguanta una recarga ----
+  {
+    // el badge es la suma de avisos de fecha (vencidas/hoy) + notificaciones de Asana. La
+    // notificación demo apunta a la primera tarea del mock, que está VENCIDA: al abrir su ficha
+    // la copia de Asana deja de contar pero la fecha sigue contando, así que el badge total no
+    // baja. Se comprueba el componente correcto: avisosAsana().
+    await page.evaluate(() => fetch('/api/test/reset-notifs', { method: 'POST' }));
+    await page.evaluate(() => cargarNotifs());
+    await page.waitForTimeout(400);
+    // el badge solo pinta «9+» cuando hay 10 o más: '9+' no se puede convertir a número
+    const badgeAntes = await page.evaluate(() => { const b = document.querySelector('#u-badge'); if (!b || b.style.display === 'none') return 0; const t = b.textContent.trim(); return t === '9+' ? 10 : Number(t); });
+    ok('avisos: el badge cuenta las notificaciones sin leer', badgeAntes >= 1, 'badge=' + badgeAntes);
+    const asanaAntes = await page.evaluate(() => avisosAsana().length);
+    ok('avisos: hay una notificación de Asana que abrir', asanaAntes >= 1, 'avisosAsana=' + asanaAntes);
+    const gNotif = await page.evaluate(() => (NOTIFS || []).find((n) => !n.leida)?.tarea_gid);
+    if (gNotif) {
+      await page.evaluate((gg) => abrirFicha(gg), gNotif);
+      await page.waitForSelector('#ficha.on', { timeout: 5000 }).catch(() => {});
+      await page.waitForTimeout(700);
+      const asanaTras = await page.evaluate(() => avisosAsana().length);
+      ok('avisos: abrir la ficha marca la notificación leída', asanaTras === asanaAntes - 1, `antes=${asanaAntes} despues=${asanaTras}`);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
+      // la marca vive en el servidor (notifs_vistas): tras recargar no vuelve a contar.
+      // Se fija una vista que SIEMPRE pinta filas (todas, sin filtro ni filtros del test
+      // anterior) antes de recargar: si la vista heredada saliera vacía, .fila no llega nunca.
+      await page.evaluate(() => {
+        ST.vista = 'todas'; ST.soloMias = false; ST.filtro = 'todas'; ST.q = ''; ST.modo = 'lista';
+        for (const k of Object.keys(FILT)) FILT[k] = '';
+        guardar(); guardarFilt(); pintar();
+      });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      // tras un reload, lo primero que existe es el shell; las filas dependen del /api/board.
+      // Si la tabla se queda en blanco, el fallo lo dice el error de arranque (errs), no un
+      // timeout mudo de 15 s.
+      await page.waitForSelector('.fila', { timeout: 15000 }).catch(async () => {
+        const diag = await page.evaluate(() => ({
+          tablero: !!document.querySelector('#tabla')?.innerHTML.length,
+          vacio: !!document.querySelector('#tabla .vacio-txt, #tabla .vacio-txt2'),
+          hayB: !!(typeof B !== 'undefined' && B && B.tareas),
+          nTareas: (typeof B !== 'undefined' && B) ? B.tareas.length : -1,
+          vista: (typeof ST !== 'undefined') ? ST.vista : '?',
+          soloMias: (typeof ST !== 'undefined') ? ST.soloMias : '?',
+          nGrupos: document.querySelectorAll('#tabla .grupo').length,
+          gruposCerrados: [...document.querySelectorAll('#tabla .grupo')].filter((g) => g.classList.contains('cerrado')).length,
+          clavesCerradas: (typeof ST !== 'undefined') ? Object.keys(ST.cerrados || {}).filter((k) => ST.cerrados[k]) : [],
+          htmlCola: (document.querySelector('#tabla')?.innerHTML || '').slice(0, 200),
+        }));
+        diag.errores = errs.slice(-3);
+        ok('avisos: la tabla pinta filas tras recargar', false, JSON.stringify(diag));
+      });
+      await page.waitForTimeout(800);
+      const asanaRecarga = await page.evaluate(() => avisosAsana().length);
+      ok('avisos: la marca de leído aguanta una recarga', asanaRecarga === 0, `recarga=${asanaRecarga}`);
+    } else ok('avisos: hay notificación de prueba que abrir', false, 'sin NOTIFS sin leer');
+  }
   // ---- Avisos (buzón): se abre, agrupa y cada fila abre su ficha ----
   await page.click('#u-av');
   await page.waitForTimeout(250);

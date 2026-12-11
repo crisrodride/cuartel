@@ -1242,6 +1242,10 @@ async function deshecha(gid) {
 let FICHA = null; let FICHA_T = null; let RESP = []; let DEPS = [];
 async function abrirFicha(gid) {
   FICHA = gid; $('#fondo-ficha').classList.add('on'); $('#ficha').classList.add('on');
+  // al abrir la ficha, los avisos de esa tarea dejan de contar: el badge del menú no se queda
+  // con comentarios ya vistos. (el badge se recalcula al cerrar/pintar, no aquí: abrirFicha
+  // puede fallar y entonces el aviso sigue contando)
+  marcarNotifsLeidas(gid);
   try { await pintarFicha(); }
   catch (e) {
     // la tarea puede no estar aún en el espejo (acaban de crearse, o el enlace #tarea/ llegó antes
@@ -1344,14 +1348,16 @@ async function cambiaFecha(v) {
   catch (e) { toast('Error: ' + e.message); }
 }
 // ---- fecha rápida en la fila (chip pinchable → mini calendario, sin abrir la ficha) ----
+// El popover no se cierra al hacer clic dentro (ni al pulsar el campo fecha): antes se
+// cerraba solo y elegir la fecha a mano era un clic al aire. Se cierra con Esc, clic fuera
+// o al guardar (fqSet).
 const chipFechaQ = (t) => `<span class="fch-q" title="Cambiar fecha" onclick="menuFecha(event,'${t.gid}')">${fechaChip(t)}</span>`;
 function cerrarFechaQ() { const m = $('#fmenu'); if (m) m.classList.remove('on'); }
 function menuFecha(ev, gid) {
   ev.stopPropagation();
   const t = B.tareas.find((x) => x.gid === gid);
   if (!t) return;
-  let m = $('#fmenu');
-  if (!m) { m = document.createElement('div'); m.id = 'fmenu'; m.className = 'fmenu'; document.body.append(m); }
+  const m = $('#fmenu') || (() => { const d = document.createElement('div'); d.id = 'fmenu'; d.className = 'fmenu'; document.body.append(d); return d; })();
   m.innerHTML = `<input type="date" id="fq-d" value="${t.due || ''}" title="Elegir día concreto">
     <div class="fq-ops">
       <button onclick="fqSet('${gid}','${diaISO(0)}')">Hoy</button>
@@ -1359,6 +1365,7 @@ function menuFecha(ev, gid) {
       <button onclick="fqSet('${gid}','${diaISO(7)}')">+1 sem</button>
       <button onclick="fqSet('${gid}','')">Sin fecha</button>
     </div>`;
+  m.onclick = (e2) => e2.stopPropagation(); // clic dentro del popover: no se cierra
   const r = ev.currentTarget.getBoundingClientRect();
   m.style.left = Math.max(8, Math.min(innerWidth - 262, r.left - 6)) + 'px';
   m.style.top = Math.min(innerHeight - 130, r.bottom + 6) + 'px';
@@ -1421,7 +1428,7 @@ function abrirNueva() {
   $('#n-nombre').value = ''; $('#n-secc').value = ''; $('#n-fecha').value = ''; $('#n-hint').innerHTML = '';
   N_MANUAL = false;
   $('#modal-fondo').classList.add('on'); $('#modal').classList.add('on');
-  setTimeout(() => $('#n-nombre').focus(), 60);
+  setTimeout(() => { const n = $('#n-nombre'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 60);
 }
 function cerrarNueva() { $('#modal-fondo').classList.remove('on'); $('#modal').classList.remove('on'); }
 async function crearNueva() {
@@ -1616,6 +1623,16 @@ function avisosDe(B) {
 }
 // notificaciones reales de Asana (comentarios y menciones), no leídas
 function notifsDe() { return (NOTIFS || []).filter((n) => !n.leida && n.tarea_gid); }
+// al abrir la ficha de una tarea, sus avisos dejan de contar: se marcan leídas en el cliente
+// (el badge baja al instante) Y en el servidor (notifs_vistas), para que no vuelvan al
+// recargar la página. Si abrirFicha falla, no se marca nada.
+function marcarNotifsLeidas(gid) {
+  const gids = (NOTIFS || []).filter((n) => n.tarea_gid === gid && !n.leida).map((n) => n.gid);
+  if (!gids.length) return;
+  for (const n of NOTIFS) if (n.tarea_gid === gid && !n.leida) n.leida = true;
+  pintaBadge();
+  api('/api/notificaciones/leida', { method: 'POST', body: JSON.stringify({ gids }) }).catch(() => { /* si falla, el badge se arregla solo en la próxima carga */ });
+}
 function avisosAsana() {
   return notifsDe().map((n) => ({ tipo: 'asana', gid: n.tarea_gid, icono: '💬', titulo: n.tarea || 'Tarea', detalle: `${n.quien || 'Alguien'}${n.texto ? ': ' + n.texto : ''} · ${haceCuanto(n.cuando)}` }));
 }

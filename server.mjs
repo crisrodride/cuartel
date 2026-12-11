@@ -47,6 +47,9 @@ for (const col of ['estado TEXT', 'num_subtasks INTEGER DEFAULT 0', 'num_complet
 }
 try { db.exec('ALTER TABLE suscripciones ADD COLUMN usuario TEXT'); } catch {}
 try { db.exec('ALTER TABLE suscripciones ADD COLUMN keys TEXT'); } catch {}
+// avisos de Asana ya vistos (se marcan al abrir la ficha de la tarea): que el badge no
+// vuelva a contarlos tras recargar la página. GID de la notificación → fecha.
+try { db.exec('CREATE TABLE IF NOT EXISTS notifs_vistas (gid TEXT PRIMARY KEY, cuando TEXT)'); } catch {}
 
 // Estados del selector (4): «Hecho» NO es estado, es el tick completed de Asana.
 // El plan gratis no tiene Custom Fields (la API responde 402): el estado viaja en ETIQUETAS del workspace.
@@ -716,6 +719,13 @@ const server = await import('node:http').then(({ createServer }) => createServer
       await syncSegura().catch(() => {});
       return send(res, 200, { ok: true });
     }
+    // prueba: borra los avisos ya vistos (notifs_vistas) para que el badge vuelva a contarlos.
+    // Así un test puede comprobar «el badge baja al abrir la ficha y aguanta una recarga»
+    // sin depender de que el mock recuerde el read=true en memoria.
+    if (process.env.MATRIZ_TEST && p === '/api/test/reset-notifs') {
+      db.prepare('DELETE FROM notifs_vistas').run();
+      return send(res, 200, { ok: true });
+    }
 
     // ---------- administración de usuarios (solo el admin): deja de editarse data/usuarios.json a mano ----------
     if (p === '/api/usuarios' && req.method === 'GET') {
@@ -976,16 +986,31 @@ const server = await import('node:http').then(({ createServer }) => createServer
     if (p === '/api/notificaciones' && req.method === 'GET') {
       if (!fuente.notifications) return send(res, 200, { notificaciones: [] });
       const sts = await fuente.notifications().catch(() => []);
+      const vistas = new Set(db.prepare('SELECT gid FROM notifs_vistas').all().map((x) => x.gid));
       return send(res, 200, {
         notificaciones: (sts || []).map((s) => ({
           gid: s.gid,
-          leida: !!s.read,
+          // leída = Asana la marca leída O el usuario ya abrió la ficha de esa tarea
+          leida: !!s.read || vistas.has(String(s.gid)),
           cuando: s.created_at,
           quien: s.created_by?.name || null,
           tarea: s.entity?.resource?.name || null,
           tarea_gid: s.entity?.resource?.gid || null,
         })).filter((x) => x.tarea_gid),
       });
+    }
+    // al abrir la ficha de una tarea, sus avisos dejan de contar en el badge. Se guarda el gid
+    // de la notificación (no la tarea: hay varias por tarea) y se avisa a Asana con mejor esfuerzo.
+    if (p === '/api/notificaciones/leida' && req.method === 'POST') {
+      const { gids } = await cuerpo(req);
+      const arr = (Array.isArray(gids) ? gids : []).map((x) => String(x)).filter(Boolean).slice(0, 60);
+      if (!arr.length) return send(res, 400, { error: 'gids requerido' });
+      const ins = db.prepare('INSERT OR IGNORE INTO notifs_vistas (gid, cuando) VALUES (?,?)');
+      for (const g of arr) ins.run(g, new Date().toISOString());
+      // Asana marca sus notificaciones leídas con PATCH /notifications/:gid; si no está la ruta
+      // (o el token no puede), da igual: el espejo local ya las cuenta como vistas.
+      if (fuente.marcarNotifLeida) for (const g of arr) fuente.marcarNotifLeida(g).catch(() => {});
+      return send(res, 200, { ok: true });
     }
     // comentarios recientes del espejo local, como avisos (la API pública no trae /notifications con este token)
     if (p === '/api/comentarios/recientes' && req.method === 'GET') {

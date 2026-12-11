@@ -159,16 +159,21 @@ export function demoFuente() {
       const t = tareaOD(gid); if (!t) throw new Error('tarea no encontrada');
       return (t.stories || []).map((s, i) => ({ gid: `story-${gid}-${i}`, text: s.text, created_at: s.created_at, created_by: s.created_by || store.usuario }));
     },
-    // notificaciones demo: una sola, sin leer, apuntando a la primera tarea del store
+    // notificaciones demo: una sola, apuntando a la primera tarea del store. read=true si ya
+    // se marcó leída (marcarNotifLeida) o si el usuario ya abrió la ficha de esa tarea.
     async notifications() {
       const t = store.tasks[0];
       if (!t) return [];
+      const leidas = store.notifLeidas || (store.notifLeidas = new Set());
       return [{
-        gid: 'notif-demo-1', created_at: new Date().toISOString(), read: false,
+        gid: 'notif-demo-1', created_at: new Date().toISOString(),
+        read: leidas.has('notif-demo-1'),
         entity: { resource: { gid: t.gid, name: t.name, assignee: t.assignee ? { name: t.assignee.name } : null } },
         created_by: { name: store.usuario.name, gid: store.usuario.gid },
       }];
     },
+    // marcar leída en el mock: se guarda read=true para que el badge baje de verdad
+    async marcarNotifLeida(gid) { (store.notifLeidas ||= new Set()).add(gid); return { ok: true }; },
     async createTask({ nombre, proyecto_gid, due, seccion }) {
       const p = proy(proyecto_gid); if (!p) throw new Error('proyecto no encontrado');
       const secs = store.sections[proyecto_gid] ?? [];

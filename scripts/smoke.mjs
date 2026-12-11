@@ -163,6 +163,15 @@ try {
   const notifs = await get('http://localhost:8881/api/notificaciones');
   check('GET /api/notificaciones devuelve lista', Array.isArray(notifs.notificaciones), JSON.stringify(notifs));
   check('notificación apunta a una tarea con gid', (notifs.notificaciones || []).every((n) => n.tarea_gid), JSON.stringify(notifs.notificaciones));
+  // marcar leída en el servidor: la notificación deja de salir como sin leer
+  const gidN = (notifs.notificaciones || [])[0]?.gid;
+  if (gidN) {
+    await post('http://localhost:8881/api/notificaciones/leida', { gids: [gidN] });
+    const notifs2 = await get('http://localhost:8881/api/notificaciones');
+    check('la notificación marcada leída sale leida=true', (notifs2.notificaciones || []).find((n) => n.gid === gidN)?.leida === true, JSON.stringify(notifs2.notificaciones));
+    const r400 = await fetch('http://localhost:8881/api/notificaciones/leida', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"gids":[]}' });
+    check('marcar leída sin gids -> 400', r400.status === 400, String(r400.status));
+  }
   // ---- comentarios recientes del espejo local (la fuente de avisos que sí funciona con el token real) ----
   await post(`http://localhost:8881/api/tarea/${ge}/comentarios`, { texto: 'avísame cuando esté' });
   const rec = await get('http://localhost:8881/api/comentarios/recientes');
