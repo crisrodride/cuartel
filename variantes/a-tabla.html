@@ -1622,7 +1622,10 @@ function abrirNueva() {
   if (ult) $('#n-proy').value = ult;
   // las secciones propuestas son las reales del proyecto elegido, no las de todo el workspace
   pintaSeccNueva($('#n-proy').value);
-  $('#n-nombre').value = ''; $('#n-secc').value = ''; $('#n-fecha').value = ''; $('#n-hint').innerHTML = '';
+  // si hay texto en el buscador, arranca el modal con él (misma idea que la alta rápida)
+  const busc = (ST.q || '').trim();
+  $('#n-nombre').value = busc; $('#n-secc').value = ''; $('#n-fecha').value = ''; $('#n-hint').innerHTML = '';
+  if (busc) preFechaNueva();
   N_MANUAL = false;
   $('#modal-fondo').classList.add('on'); $('#modal').classList.add('on');
   setTimeout(() => { const n = $('#n-nombre'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 60);
@@ -1832,7 +1835,7 @@ function abrirCfg() {
   if (secPend && B.usuario.admin) { secPend.style.display = ''; if (!PENDIENTES) cargarPendientes(); else { pintaPendientes(); pintaPendienteMenu(); } }
   $('#cfg-fondo').classList.add('on'); $('#cfg').classList.add('on');
 }
-function cerrarCfg() { $('#cfg-fondo').classList.remove('on'); $('#cfg').classList.remove('on'); }
+function cerrarCfg() { $('#cfg-fondo').classList.remove('on'); $('#cfg').classList.remove('on'); sueltaFoco($('#cfg')); }
 function setDens() {
   ST.dens = ST.dens === 'compacta' ? 'normal' : 'compacta'; guardar();
   if (ST.dens === 'compacta') document.body.dataset.dens = 'compacta'; else delete document.body.dataset.dens;
@@ -1992,7 +1995,7 @@ function abrirAtajos() {
     <div class="cfg-sec">${ATAJOS.map(([k, v]) => `<div class="cfg-fila"><div class="desc">${v}</div><span class="kcap">${k}</span></div>`).join('')}</div>`;
   $('#cfg-fondo').classList.add('on'); $('#atajos').classList.add('on');
 }
-function cerrarAtajos() { $('#cfg-fondo').classList.remove('on'); $('#atajos').classList.remove('on'); }
+function cerrarAtajos() { $('#cfg-fondo').classList.remove('on'); $('#atajos').classList.remove('on'); sueltaFoco($('#atajos')); }
 // ---- equipo: gestión de usuarios desde la app (el admin ya no edita data/usuarios.json a mano) ----
 let USUARIOS = [];
 function abrirEquipo() {

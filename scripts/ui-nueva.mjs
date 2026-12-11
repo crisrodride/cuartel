@@ -132,6 +132,12 @@ try {
   ok('alta rápida: crea la tarea del buscador', pb);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
+  // el modal de nueva tarea también arranca con el texto del buscador
+  await page.evaluate(() => abrirNueva());
+  await page.waitForSelector('#modal.on', { timeout: 2000 });
+  ok('modal: arranca con el texto del buscador', (await page.inputValue('#n-nombre')) === 'buscar y crear');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#modal').classList.contains('on'), null, { timeout: 3000 }).catch(() => {});
   await page.evaluate(() => { ST.q = ''; guardar(); pintar(); });
 
   // creación por modal completo (el botón «+ Tarea» abre el modal, no la rápida)
