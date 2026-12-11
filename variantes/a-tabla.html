@@ -416,6 +416,13 @@
   .cal-mas:hover { color: var(--acento); background: var(--sup2); }
   .cal-nav { display: flex; gap: 6px; align-items: center; }
   .cal-nav .mes { font-weight: 650; min-width: 150px; text-transform: capitalize; }
+  .cal-dia-det { margin: 14px 2px 6px; background: var(--sup); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; }
+  .cd-cab { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 8px; }
+  .cd-cab b { flex: 1; }
+  .cd-fila { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-top: 1px solid var(--blando); cursor: pointer; }
+  .cd-fila:hover { background: var(--fila-hover); }
+  .cd-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+  .cd-t.venc { color: var(--venc); }
   @media (max-width: 720px) { .cal-dia { min-height: 66px; } .cal-t { padding: 1px 4px; font-size: 10.5px; } }
   /* selección con teclado (j/k) */
   .fila.sel { outline: 2px solid var(--acento); outline-offset: -2px; }
@@ -1026,7 +1033,14 @@ const minis = (t) => {
   return r.length ? `<span class="avs">${r.map((n) => `<span class="av mini" title="Responsable: ${esc(n)}" style="--h:${tono(n)}">${esc(iniciales(n))}</span>`).join('')}</span>` : '';
 };
 // ---- calendario mensual ----
-function calMover(n) { const [y, m] = ST.calMes.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); ST.calMes = d.toISOString().slice(0, 7); guardar(); pintarTabla(); }
+function calMover(n) { const [y, m] = ST.calMes.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); ST.calMes = d.toISOString().slice(0, 7); CAL_DIA = ''; guardar(); pintarTabla(); }
+// día abierto en detalle dentro del calendario (el «+N más» ya no te saca de la vista)
+let CAL_DIA = '';
+function calDia(iso) {
+  // si el día abierto ya no está en el mes visible (cambió el filtro o el mes), se cierra
+  CAL_DIA = iso && iso.slice(0, 7) === ST.calMes ? iso : '';
+  pintarTabla();
+}
 const mesLargo = () => { const [y, m] = ST.calMes.split('-').map(Number); return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('es-ES', { month: 'long', year: 'numeric', timeZone: 'UTC' }); };
 // cabecera de la rejilla: los 7 días desde el lunes, derivados de una fecha conocida, no hardcodeados
 const CAB_DIAS = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map((d) => `<div>${d}</div>`).join('');
@@ -1054,7 +1068,16 @@ function pintarCal() {
     const carga = ts.length > 3 ? ' carga' : '';
     html += `<div class="cal-dia ${iso === hoyStr ? 'hoy' : ''}${carga}" title="${ts.length ? ts.length + ' tarea' + (ts.length === 1 ? '' : 's') + ' vencen este día' : 'Nada que vencer'}"><span class="n">${d}</span>`
       + ts.slice(0, 3).map((t) => `<span class="cal-t ${t.vencida ? 'venc' : ''}" title="${esc(t.nombre)}${t.asignado ? ' · ' + esc(t.asignado) : ''}" onclick="abrirFicha('${t.gid}')">${esc(t.nombre)}</span>`).join('')
-      + (ts.length > 3 ? `<button class="cal-mas" onclick="irDia('${iso}')" title="Ver las ${ts.length} tareas que vencen el ${iso}">+${ts.length - 3} más</button>` : '') + '</div>';
+      + (ts.length > 3 ? `<button class="cal-mas" onclick="calDia('${iso}')" title="Ver las ${ts.length} tareas que vencen el ${iso}">+${ts.length - 3} más</button>` : '') + '</div>';
+  }
+  // el día abierto en detalle: ver todo lo que vence ese día sin salir del calendario
+  const cd = CAL_DIA && CAL_DIA.slice(0, 7) === ST.calMes ? Number(CAL_DIA.slice(8, 10)) : null;
+  if (cd && porDia[cd]) {
+    const iso = CAL_DIA;
+    const ts = (porDia[cd] || []).slice().sort(orden);
+    const dd = new Date(iso + 'T12:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+    html += `<div class="cal-dia-det"><div class="cd-cab"><b>${esc(dd)}</b> · ${ts.length} tarea${ts.length === 1 ? '' : 's'} <button class="bt" onclick="calDia('')" title="Cerrar (Esc)">✕</button></div>
+      ${ts.map((t) => `<div class="cd-fila" onclick="abrirFicha('${t.gid}')"><span class="cd-t ${t.vencida ? 'venc' : ''}" title="${esc(t.nombre)}">${esc(t.nombre)}</span>${chipProy(t.proyecto)}${avatar(t.asignado)}</div>`).join('')}</div>`;
   }
   return html + '</div></div>';
 }
