@@ -277,28 +277,20 @@ try {
       JSON.stringify(med.chips.filter((c) => c.texto.length > 24).slice(0, 3)));
     ok('Calendario: hay títulos largos que medir en el mes', med.masLargas > 0, 'largos=' + med.masLargas);
   }
-  // los días con más de 3 tareas se marcan y el «+N más» abre la lista filtrada
+  // los días con más de 3 tareas se marcan y el «+N más» abre el detalle del día sin salir del calendario
   const hayCarga = await page.locator('.cal-dia.carga').count();
   const hayMas = await page.locator('.cal-mas').count();
   ok('Calendario: día cargado marcado o «+N más» clicable', hayCarga > 0 || hayMas > 0, `carga=${hayCarga} mas=${hayMas}`);
   if (hayMas) {
     await page.locator('.cal-mas').first().click();
     await page.waitForTimeout(500);
-    ok('Calendario: «+N más» abre la lista de ese día', await page.evaluate(() => ST.vista === 'todas' && FILT.ini && FILT.ini === FILT.fin), await page.evaluate(() => ST.vista + '|' + FILT.ini + '|' + FILT.fin));
-    ok('Calendario: «+N más» no pisa la búsqueda', await page.evaluate(() => ST.q === ''), JSON.stringify(await page.evaluate(() => ST.q)));
-    ok('Calendario: el filtro activo se ve como chip en la barra', (await page.locator('#barra .chip-quit').count()) >= 1, 'chips=' + (await page.locator('#barra .chip-quit').count()));
-    // desde y hasta son un solo rango: un chip, no dos. Quitar «Desde» a mano dejaría la lista
-    // filtrada por «Hasta», que se lee como un fallo.
-    const dia = await page.evaluate(() => FILT.ini);
-    ok('Calendario: el chip dice desde qué día se filtra', new RegExp('Desde ' + dia).test((await page.textContent('#barra')) || ''), (await page.textContent('#barra'))?.slice(0, 120));
-    ok('Calendario: el rango es un solo chip, no dos', (await page.locator('#barra .chip-quit').count()) === 1, 'chips=' + (await page.locator('#barra .chip-quit').count()));
-    // el chip se quita y la lista vuelve a estar completa
-    await page.locator('#barra .chip-quit').first().click();
-    await page.waitForTimeout(400);
-    ok('Calendario: quitar el chip limpia la fecha', await page.evaluate(() => !FILT.ini && !FILT.fin), await page.evaluate(() => FILT.ini + '|' + FILT.fin));
-    ok('Calendario: quitar el chip quita el chip de la barra', (await page.locator('#barra .chip-quit').count()) === 0, 'quedan=' + (await page.locator('#barra .chip-quit').count()));
-    await page.click('#pest button:has-text("Calendario")');
-    await page.waitForTimeout(400);
+    ok('Calendario: «+N más» abre el detalle del día en la propia vista', await page.evaluate(() => ST.vista === 'cal' && !!CAL_DIA && CAL_DIA.slice(0, 7) === ST.calMes), await page.evaluate(() => ST.vista + '|' + CAL_DIA));
+    ok('Calendario: el detalle lista las tareas del día', await page.locator('.cal-dia-det .cd-fila').count() > 0);
+    ok('Calendario: el detalle no pisa la búsqueda', await page.evaluate(() => ST.q === ''), JSON.stringify(await page.evaluate(() => ST.q)));
+    // la ✕ cierra el detalle y el calendario queda como estaba
+    await page.locator('.cal-dia-det .cd-cab .bt').first().click();
+    await page.waitForTimeout(300);
+    ok('Calendario: la ✕ cierra el detalle del día', await page.evaluate(() => CAL_DIA === '' && !document.querySelector('.cal-dia-det')));
   }
   // navegar de mes y volver a hoy
   const mesAntes = await page.evaluate(() => ST.calMes);
