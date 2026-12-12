@@ -234,7 +234,7 @@ try {
   const tAuto = bHuerf.tareas.find((t) => t.gid === tHuerf.gid);
   check('vencida sin dueño se auto-asigna', tAuto && tAuto.asignado === 'Cristian', JSON.stringify(tAuto));
   const stAuto = await get(`http://localhost:${PORT_MAIN}/api/tarea/` + tHuerf.gid + '/detalle');
-  check('la auto-asignacion deja nota en Asana', JSON.stringify(stAuto).includes('sin due'), JSON.stringify(stAuto).slice(0, 200));
+  check('la auto-asignacion deja nota en Asana', (stAuto.comentarios || []).some((c) => /te la asigno automaticamente/.test(c.texto || '')), JSON.stringify(stAuto).slice(0, 200));
 
   // ---- dependencias: campo propio de Cuartel (la API de Asana no las trae en plan gratis) ----
   const t1 = nueva.gid;
