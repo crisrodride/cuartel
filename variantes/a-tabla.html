@@ -1516,7 +1516,7 @@ async function pintarFicha() {
     </div>
     <div class="f-pie">${t.completed
       ? `<button class="bt" onclick="deshechaFicha()">↩ Devolver a pendientes</button>`
-      : `<button class="bt ok" onclick="hechaFicha()">✓ Marcar hecha</button>`}</div>`;
+      : `<button class="bt ok" onclick="hechaFicha()">✓ Marcar hecha</button><button class="bt ok" onclick="hechaFichaYcerrar()">✓ Cerrar y salir</button>`}</div>`;
   $('#f-notas').addEventListener('blur', guardarNotas); guardarNotas._v = t.notas || '';
   $('#f-com').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) addComentario(); });
   $('#f-titulo').addEventListener('blur', () => renombrarTarea());
@@ -1533,6 +1533,17 @@ async function renombrarTarea() {
 }
 async function hechaFicha() {
   try { await api(`/api/tarea/${FICHA}/completar`, { method: 'POST', body: JSON.stringify({ completed: true }) }); toast('Hecha ✓'); await cargar(); if (FICHA) await pintarFicha(); } catch (e) { toast('Error: ' + e.message); }
+}
+// cerrar desde la ficha: deja la ficha con la señal de completada (mismo optimismo que la lista,
+// pero sin la fila en limbo) y recarga; si el servidor falla, se deshace el cierre
+async function hechaFichaYcerrar() {
+  const gid = FICHA;
+  try {
+    await api(`/api/tarea/${gid}/completar`, { method: 'POST', body: JSON.stringify({ completed: true }) });
+    toast('Hecha ✓');
+    if (FICHA_T) { FICHA_T.completed = true; await pintarFicha(); }
+    setTimeout(cargar, 400);
+  } catch (e) { toast('Error: ' + e.message); await api(`/api/tarea/${gid}/completar`, { method: 'POST', body: JSON.stringify({ completed: false }) }).catch(() => {}); }
 }
 async function deshechaFicha() {
   try { await api(`/api/tarea/${FICHA}/completar`, { method: 'POST', body: JSON.stringify({ completed: false }) }); toast('Devuelta a pendientes'); await cargar(); if (FICHA) await pintarFicha(); } catch (e) { toast('Error: ' + e.message); }
