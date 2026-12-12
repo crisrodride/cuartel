@@ -629,6 +629,26 @@ try {
   ok('ficha: devolver deja la tarea abierta', devOk);
   await page.evaluate(() => cerrarFicha());
   await page.waitForTimeout(300);
+  // abrir ficha con Enter (fila marcada con j) y cerrarla con Esc: el foco vuelve a la fila,
+  // no se queda en un panel invisible
+  await page.click('#pest button:has-text("Mis tareas")');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('j');
+  await page.waitForTimeout(150);
+  const filaGid = await page.evaluate(() => document.querySelector('.fila.sel')?.dataset.gid || null);
+  ok('j marca la primera fila', !!filaGid, String(filaGid));
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#ficha.on', { timeout: 3000 });
+  ok('Enter abre la ficha de la fila marcada', await page.evaluate(() => FICHA === document.querySelector('.fila.sel')?.dataset.gid));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  ok('Esc cierra la ficha', await page.evaluate(() => !document.querySelector('#ficha').classList.contains('on')));
+  ok('el foco vuelve a la fila de origen tras cerrar', await page.evaluate((gg) => {
+    const fila = [...document.querySelectorAll('.fila')].find((f) => f.dataset.gid === gg);
+    return !!fila && fila === document.activeElement;
+  }, filaGid));
+  await page.evaluate(() => cerrarFicha());
+  await page.waitForTimeout(300);
   // ---- vista Hechas: el estado vacío explica qué es, no deja un «Nada hecho todavía» mudo ----
   // (se entra por la pestaña: si el modo fuera tablero, pintarTabla pinta el tablero y no la lista)
   await page.click('#pest button:has-text("Hechas")');
