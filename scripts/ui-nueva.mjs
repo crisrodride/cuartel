@@ -664,6 +664,12 @@ try {
   await page.click('.f-pie .bt');
   const devOk = await page.waitForFunction((gg) => B.tareas.some((t) => t.gid === gg) && !(B.hechas || []).some((t) => t.gid === gg), g3, { timeout: 9000 }).then(() => true).catch(() => false);
   ok('ficha: devolver deja la tarea abierta', devOk);
+  // cerrar y salir desde el pie: marca hecha, deja la ficha en modo completada y recarga
+  await page.click('.f-pie .bt.ok:has-text("Cerrar y salir")');
+  const cierraOk = await page.waitForFunction((gg) => (B.hechas || []).some((t) => t.gid === gg) && !B.tareas.some((t) => t.gid === gg), g3, { timeout: 9000 }).then(() => true).catch(() => false);
+  ok('ficha: «Cerrar y salir» marca la tarea hecha', cierraOk);
+  const fichaCierra = await page.waitForFunction(() => document.querySelector('.f-pie .bt')?.textContent?.includes('Devolver'), null, { timeout: 9000 }).then(() => true).catch(() => false);
+  ok('ficha: «Cerrar y salir» deja la ficha en modo completada', fichaCierra);
   await page.evaluate(() => cerrarFicha());
   await page.waitForTimeout(300);
   // abrir ficha con Enter (fila marcada con j) y cerrarla con Esc: el foco vuelve a la fila,
