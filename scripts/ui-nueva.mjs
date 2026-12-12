@@ -698,6 +698,40 @@ try {
   ok('Hechas: la pestaña lleva a la vista de hechas', await page.evaluate(() => ST.vista === 'hechas'));
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
+  // ---- cierre rápido desde la lista: ✓ al pasar el ratón, deshacer antes de desaparecer ----
+  // vista limpia y estable: sin búsqueda ni filtros de los pasos anteriores
+  await page.evaluate(() => { ST.q = ''; ST.filtro = 'todas'; ST.soloMias = false; ST.modo = 'lista'; guardar(); pintar(); });
+  await page.waitForSelector('.fila[data-gid]:not(.hecha-fila)', { timeout: 8000 });
+  const gQuick = await page.evaluate(() => {
+    const f = document.querySelector('.fila[data-gid]:not(.hecha-fila)');
+    return f ? f.dataset.gid : null;
+  });
+  ok('lista: hay una tarea abierta para el cierre rápido', !!gQuick, String(gQuick));
+  await page.hover(`.fila[data-gid="${gQuick}"]`);
+  await page.waitForTimeout(250);
+  ok('lista: el ✓ de cierre rápido aparece al pasar el ratón', await page.isVisible(`.fila[data-gid="${gQuick}"] .q-hecha`));
+  await page.click(`.fila[data-gid="${gQuick}"] .q-hecha`);
+  const limbo = await page.waitForFunction((gg) => { const f = document.querySelector(`.fila[data-gid="${gg}"]`); return !!f && f.classList.contains('hecha-desp') && !!f.querySelector('.deshacer'); }, gQuick, { timeout: 6000 }).then(() => true).catch(() => false);
+  ok('lista: cerrar deja la fila en limbo con botón Deshacer', limbo);
+  // se corta la recarga automática del cierre (650 ms) justo después del limbo: si no,
+  // cargar() repinta la tabla y la fila del limbo desaparece antes de poder pulsar Deshacer
+  await page.evaluate(() => clearTimeout(window.__hechaT));
+  const enServidor = await page.waitForFunction(async (gg) => {
+    const r = await (await fetch('/api/board')).json();
+    return (r.hechas || []).some((t) => t.gid === gg);
+  }, gQuick, { timeout: 9000 }).then(() => true).catch(() => false);
+  ok('lista: el cierre rápido marca la tarea hecha en el servidor', enServidor);
+  const sigueEnLimbo = await page.evaluate((gg) => {
+    const f = document.querySelector(`.fila[data-gid="${gg}"]`);
+    return !!f && !!f.querySelector('.deshacer');
+  }, gQuick);
+  ok('lista: el limbo aguanta el tiempo de pulsar Deshacer', sigueEnLimbo);
+  await page.click(`.fila[data-gid="${gQuick}"] .deshacer`);
+  const devuelto = await page.waitForFunction((gg) => B.tareas.some((t) => t.gid === gg) && !(B.hechas || []).some((t) => t.gid === gg), gQuick, { timeout: 9000 }).then(() => true).catch(() => false);
+  ok('lista: Deshacer devuelve la tarea a pendientes', devuelto);
+  ok('lista: la fila del limbo desaparece tras deshacer', await page.waitForFunction((gg) => !document.querySelector(`.fila[data-gid="${gg}"].hecha-desp`), gQuick, { timeout: 6000 }).then(() => true).catch(() => false));
+  await page.click('#pest button:has-text("Mis tareas")');
+  await page.waitForTimeout(400);
   // ---- menú de usuario + ajustes + atajos + densidad ----
   ok('avatar de usuario visible', await page.isVisible('#u-av'));
   // el punto de avisos vive dentro del avatar: tiene que sobrevivir a pintaUsuario()
