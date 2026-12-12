@@ -1225,7 +1225,7 @@ function cuadranteDe(sec) {
 function kcard(t, { chk = true, dec = false, est = false } = {}) {
   return `<div class="kcard${t.vencida ? ' venc' : ''}" data-gid="${t.gid}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${t.gid}')" onclick="selTarea(event, '${t.gid}')">
     <div class="k-tit">${chk ? `<button class="chk" title="Hecha" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button>` : ''}<span class="t linkt" title="Abrir ficha (clic normal; Shift+clic selecciona)" onclick="event.stopPropagation();abrirFicha('${t.gid}')">${t.bloqueada ? '🔒' : ''}${esc(t.nombre)}</span></div>
-    <div class="k-meta">${chipProy(t.proyecto)} ${fechaChip(t)} ${avatar(t.asignado)}${minis(t)}${est ? `<span onclick="event.stopPropagation()">${estSel(t, 'est-mini')}</span>` : ''}</div>
+    <div class="k-meta">${chipProy(t.proyecto)} ${fechaChip(t)} ${avatar(t.asignado)}${minis(t)}${est ? `<span onclick="event.stopPropagation()">${estSel(t, 'est-mini')}</span>` : ''}<button class="q-mas" title="+1 día (la fecha se mueve sin abrir la ficha)" onclick="event.stopPropagation();masDia('${t.gid}')"></button><button class="q-hecha" title="Hecha ahora mismo (se puede deshacer)" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button></div>
     ${dec ? `<div class="k-dec"><button class="bt pri" onclick="event.stopPropagation();decide('${t.gid}','aprobado')">✓ Aprobar</button><button class="bt" onclick="event.stopPropagation();decide('${t.gid}','cambios')">Cambios</button><button class="bt pel" onclick="event.stopPropagation();decide('${t.gid}','rechazado')">✗</button></div>` : ''}
   </div>`;
 }
