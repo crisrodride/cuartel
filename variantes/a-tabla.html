@@ -781,6 +781,12 @@ async function usarPlantilla(i) {
 document.addEventListener('click', (e) => { const m = $('#plant-menu'); if (m?.classList.contains('on') && !e.target.closest('#plant-env')) m.classList.remove('on'); });
 // ---- vista Resumen (reporting ligero desde los datos del board) ----
 const diaISO = (n) => new Date(new Date(hoyISO() + 'T12:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
+// suma un día a una fecha ISO (o a la de hoy si no la tiene); se usa en el +1d de la fila y en el de la selección
+const diaMas = (due) => {
+  const base = due ? new Date(due + 'T12:00') : new Date(hoyISO() + 'T12:00');
+  base.setDate(base.getDate() + 1);
+  return base.toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
+};
 function pintarResumen() {
   const hechas = (B.hechas || []).map((x) => ({ d: (x.completed_at || x.actualizado || '').slice(0, 10), proy: x.proyecto }));
   const h7 = hechas.filter((x) => x.d >= diaISO(-7)).length;
@@ -1039,12 +1045,7 @@ async function selMasDia() {
   let ok = 0; const fails = [];
   for (const gid of SEL) {
     const t = B.tareas.find((x) => x.gid === gid);
-    let nuevo;
-    if (t && t.due) {
-      const base = new Date(t.due + 'T12:00');
-      base.setDate(base.getDate() + 1);
-      nuevo = base.toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
-    } else nuevo = diaISO(1);
+    const nuevo = diaMas(t && t.due);
     try { await api(`/api/tarea/${gid}/fecha`, { method: 'POST', body: JSON.stringify({ due: nuevo }) }); ok++; } catch { fails.push(gid); }
   }
   limpiarSel();
@@ -1424,8 +1425,9 @@ async function hecha(gid, el) {
       donde.appendChild(btn);
       setTimeout(() => fila.remove(), 5200);
     }
-    // el id se guarda en window.__hechaT para poder cortar la recarga en pruebas
-    window.__hechaT = setTimeout(cargar, 650);
+    // la recarga se retrasa a los 5.2 s para que el botón «Deshacer» sea alcanzable antes
+    // de que pintar() repinte #tabla y elimine la fila (antes era 650 ms → el limbo moría)
+    window.__hechaT = setTimeout(cargar, 5200);
   } catch (e) {
     el.classList.remove('hecha');
     if (fila) fila.classList.remove('hecha-fila');
@@ -1435,14 +1437,7 @@ async function hecha(gid, el) {
 // +1 día desde la fila: si la tarea ya vence, suma un día a su fecha; si no, se pone la de mañana
 async function masDia(gid) {
   const t = B.tareas.find((x) => x.gid === gid);
-  let nuevo;
-  if (t && t.due) {
-    const base = new Date(t.due + 'T12:00');
-    base.setDate(base.getDate() + 1);
-    nuevo = base.toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
-  } else {
-    nuevo = diaISO(1); // mañana
-  }
+  const nuevo = diaMas(t && t.due);
   try {
     await api(`/api/tarea/${gid}/fecha`, { method: 'POST', body: JSON.stringify({ due: nuevo }) });
     toast('Para el ' + nuevo);
@@ -1909,7 +1904,10 @@ async function crearNueva() {
 }
 async function addComentario() {
   const i = $('#f-com'); const v = i.value.trim(); if (!v) return;
-  try { await api(`/api/tarea/${FICHA}/comentarios`, { method: 'POST', body: JSON.stringify({ texto: v }) }); await pintarFicha(); } catch (e) { toast('Error: ' + e.message); }
+  const btn = document.querySelector('.cform .bt.pri');
+  if (btn) { btn.disabled = true; btn.textContent = 'Enviando…'; }
+  try { await api(`/api/tarea/${FICHA}/comentarios`, { method: 'POST', body: JSON.stringify({ texto: v }) }); i.value = ''; await pintarFicha(); } catch (e) { toast('Error: ' + e.message); }
+  finally { const b = document.querySelector('.cform .bt.pri'); if (b) { b.disabled = false; b.textContent = 'Comentar'; } }
 }
 async function guardarNotas(e) {
   const v = e.target.value; if (v === (guardarNotas._v ?? '')) return; guardarNotas._v = v;
