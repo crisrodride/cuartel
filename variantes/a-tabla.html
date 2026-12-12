@@ -2098,6 +2098,8 @@ function abrirBuzon() {
     ? `<div class="bz-cnt">${titulo} <span class="cnt">${lista.length}</span></div>${lista.map(bzFila).join('')}`
     : '';
   const porTipo = (tipo) => avisos.filter((a) => a.tipo === tipo);
+  // los huecos del propio producto (claves, usuarios, sync) van al final, junto a los de Asana
+  const huecos = (PENDIENTES || []).map((p) => ({ icono: '🧩', titulo: p.titulo, detalle: p.detalle }));
   $('#buzon').innerHTML = `
     <div class="cfg-cab"><h2>Avisos <span style="font-weight:500;color:var(--mut);font-size:12px">${avisos.length ? avisos.length + ' cosas pendientes' : 'todo al día'}</span></h2><button class="ic" onclick="cerrarBuzon()" title="Cerrar">✕</button></div>
     <div class="cfg-sec">
@@ -2106,6 +2108,7 @@ function abrirBuzon() {
       ${grp('🗓️ En 7 días', porTipo('semana'))}
       ${grp('🔒 Bloqueadas', porTipo('bloqueada'))}
       ${grp('💬 De Asana', avisos.filter((a) => a.tipo === 'asana'))}
+      ${huecos.length ? grp('🧩 De la app', huecos) : ''}
       ${avisos.length ? '' : '<div class="bz-vacio">Nada pendiente 🎉<br><small>Te avisaré aquí cuando algo venza, te bloquee o toque decidir.</small></div>'}
     </div>`;
   $('#cfg-fondo').classList.add('on'); $('#buzon').classList.add('on');

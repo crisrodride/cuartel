@@ -924,6 +924,10 @@ try {
   ok('avisos: panel abre', await page.isVisible('#buzon.on'));
   const hayAvisos = await page.evaluate(() => (document.querySelector('#buzon')?.textContent || '').length > 30);
   ok('avisos: tiene contenido o mensaje de todo al día', hayAvisos);
+  // los huecos del propio producto (si los hay) también se ven en la bandeja
+  const huecosBuzon = await page.evaluate(() => (document.querySelector('#buzon')?.textContent || '').includes('De la app'));
+  const hayPend = await page.evaluate(() => (PENDIENTES || []).length > 0);
+  ok('avisos: los huecos de la app salen en la bandeja si hay', !hayPend || huecosBuzon, 'pend=' + hayPend);
   const filaAviso = await page.locator('#buzon .bz-fila').first();
   if (await filaAviso.count()) {
     await filaAviso.click();
