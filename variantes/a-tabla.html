@@ -29,6 +29,14 @@
   .qadd-hint { position: absolute; left: 12px; right: 12px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
   .qadd-hint:empty { display: none; }
   .qadd-hint b { color: var(--tx); font-weight: 600; }
+  /* campo de nueva tarea SIEMPRE visible bajo las pestañas: el alta de una línea sin abrir modal */
+  .nuevo-fijo { position: relative; display: flex; gap: 8px; align-items: center; padding: 8px 20px 10px; }
+  .nuevo-fijo input { flex: 1; min-width: 180px; height: 38px; border: 1px solid var(--borde); background: var(--sup); border-radius: 9px; padding: 0 12px; font: inherit; font-size: 14px; color: var(--tx); transition: border-color .1s, box-shadow .1s; }
+  .nuevo-fijo input:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 16%, transparent); }
+  .nf-hint { position: absolute; left: 32px; right: 120px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  .nf-hint:empty { display: none; }
+  .nf-hint b { color: var(--tx); font-weight: 600; }
+  @media (max-width: 720px) { .nuevo-fijo { padding: 8px 12px 10px; } .nf-hint { left: 24px; right: 100px; } }
   .barra input[type=search] { flex: 1; min-width: 180px; height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 12px; transition: border-color .1s, box-shadow .1s; }
   .barra input[type=search]:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 16%, transparent); }
   .barra select { height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 8px; }
@@ -479,14 +487,19 @@
         <button class="u-item" id="u-equipo" onclick="cerrarMenuU(); abrirEquipo()" style="display:none">👥 Equipo <span class="k">gestiona usuarios</span></button>
         <button class="u-item" id="u-pendientes" onclick="cerrarMenuU(); abrirPendientes()" style="display:none">🧩 Pendientes <span class="badge" id="u-pend-badge" style="display:none">0</span></button>
         <button class="u-item" onclick="cerrarMenuU(); cambiarTema()">◐ Cambiar tema <span class="k" id="u-tema">—</span></button>
-        <button class="u-item" onclick="cerrarMenuU(); abrirAtajos()">⌨️ Atajos de teclado <span class="k">/ n j k t</span></button>
+        <button class="u-item" onclick="cerrarMenuU(); abrirAtajos()">⌨️ Atajos de teclado <span class="k">/ n m j k t</span></button>
         <a class="u-item" href="/precios" title="Planes y precios de Enfoque">💳 Precios</a>
         <a class="u-item peligro" href="/salir" title="Cierra la sesión en este navegador">⎋ Cerrar sesión</a>
       </div></span>
     <span id="plant-env"><button class="bt" id="btn-plant" onclick="togglePlantillas(event)" title="Crear desde plantilla" style="display:none">📋&#8201;Plantilla ▾</button><div class="plant-menu" id="plant-menu"></div></span>
-    <button class="bt pri" id="btn-nueva" onclick="abrirNueva()" title="Nueva tarea (tecla n) · Shift+n: alta rápida" style="display:none">+ Tarea</button>
+    <button class="bt pri" id="btn-nueva" onclick="abrirNueva()" title="Nueva tarea completa (tecla m)" style="display:none">+ Tarea</button>
   </div>
   <div class="pest" id="pest"></div>
+  <div class="nuevo-fijo" id="nuevo-fijo">
+    <input id="nf-in" placeholder="Añade una tarea: «llamar al banco mañana» — Enter para crearla" oninput="preNf()" onkeydown="if (event.key === 'Enter') crearNf(); if (event.key === 'Escape') { this.blur(); }">
+    <div class="nf-hint" id="nf-hint"></div>
+    <button class="bt pri" onclick="crearNf()">Añadir</button>
+  </div>
 </div>
 <main>
   <div class="barra" id="barra"></div>
@@ -1295,7 +1308,7 @@ function onboardingHtml() {
       : 'Todavía no tienes tareas asignadas. Cuando Cristian te dé un proyecto en Asana, aparecerán aquí al momento. Pulsa «s» para buscar trabajo de tu equipo.'}</p>
     ${admin
       ? `<button class="bt pri" onclick="abrirNueva()">+ Añadir mi primera tarea</button>
-    <div style="color:var(--mut);font-size:12.5px;margin-top:12px">Pulsa <b>n</b> para alta rápida · <b>/</b> para buscar · <b>?</b> para ver los atajos</div>`
+    <div style="color:var(--mut);font-size:12.5px;margin-top:12px">También puedes escribirla en el campo de arriba · <b>/</b> para buscar · <b>?</b> para ver los atajos</div>`
       : `<button class="bt" onclick="syncConIndicador().then((r) => { if (r) toast(r.total + ' tareas al día'); }).catch((e) => toast('Sync falló: ' + e.message))">🔄 Sincronizar con Asana</button>
     <div style="color:var(--mut);font-size:12.5px;margin-top:12px">¿Sin tareas tras sincronizar? Pide proyectos a Cristian · <b>?</b> para ver los atajos</div>`}
   </div>`;
@@ -1622,6 +1635,7 @@ function addDep() {
 function irDep(gid) { if (B.tareas.some((t) => t.gid === gid)) abrirFicha(gid); else toast('Esa tarea ya no está en el espejo'); }
 // ---- crear tareas (Asana gratis sí lo permite, a diferencia de dependencias y custom fields) ----
 let N_MANUAL = false;
+let ABRIR_NUEVA_SEQ = 0; // id de la última apertura del modal: su temporizador de foco se cancela si se cierra antes
 function preFechaNueva() {
   const raw = $('#n-nombre').value;
   const f = parseFechaNatural(raw);
@@ -1654,7 +1668,14 @@ function abrirNueva() {
   if (busc) preFechaNueva();
   N_MANUAL = false;
   $('#modal-fondo').classList.add('on'); $('#modal').classList.add('on');
-  setTimeout(() => { const n = $('#n-nombre'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 60);
+  // el foco llega 60ms después para no pelear con la transición; si el modal se cierra en ese
+  // lapso (Esc, clic fuera), el temporizador no debe robar el foco: si no, la tecla siguiente
+  // se la come el input invisible del modal (p.ej. «n» no enfoca el campo de alta)
+  const miApertura = ++ABRIR_NUEVA_SEQ;
+  setTimeout(() => {
+    if (miApertura !== ABRIR_NUEVA_SEQ || !$('#modal').classList.contains('on')) return;
+    const n = $('#n-nombre'); n.focus(); n.setSelectionRange(n.value.length, n.value.length);
+  }, 60);
 }
 // al cerrar un panel suelto, el campo dentro queda oculto pero con el foco: sin devolverlo
 // al body, la tecla siguiente se la come el input invisible y no abre nada
@@ -1668,14 +1689,21 @@ function cerrarNueva() {
 // proyecto y sección a mano; la rápida arranca con lo que haya escrito en el buscador.
 function abrirQadd() {
   if (!B || !B.usuario || !B.usuario.admin) return toast('Solo el admin crea tareas (el token de Asana es suyo)');
+  // el campo fijo bajo las pestañas ya es el alta rápida: Shift+n y «n» lo enfocan en vez de
+  // abrir otra barra que se esconde al recargar. Se arrastra lo que hubiera en el buscador.
+  const i = $('#nf-in');
+  if (i) {
+    i.value = (ST.q || '').trim();
+    preNf();
+    i.focus(); i.setSelectionRange(i.value.length, i.value.length);
+    return;
+  }
   pintaProyQadd();
   $('#qadd').style.display = 'flex';
-  const i = $('#qadd-in');
-  // si hay texto en el buscador, arranca la alta rápida con él: buscar «llamar al banco» y
-  // decidir que es una tarea es lo mismo; no se escribe dos veces
-  i.value = (ST.q || '').trim();
+  const j = $('#qadd-in');
+  j.value = (ST.q || '').trim();
   preQadd();
-  setTimeout(() => { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 30);
+  setTimeout(() => { j.focus(); j.setSelectionRange(j.value.length, j.value.length); }, 30);
 }
 // proyectos de la barra rápida: si hay filtro de proyecto activo, ese; si no, el último usado (ST.ultProy)
 function pintaProyQadd() {
@@ -1687,6 +1715,43 @@ function pintaProyQadd() {
   sel.value = ult || nombres[0] || '';
 }
 function cerrarQadd() { $('#qadd').style.display = 'none'; sueltaFoco($('#qadd')); }
+// ---- alta fija bajo las pestañas: la tarea se escribe donde está la lista, sin modal ni teclas ----
+// Es lo que hacía falta para que «crear tareas» sea obvio: un campo siempre visible. La fecha
+// natural («mañana», «el viernes», «12/03») se quita del título y va al due_on, igual que la rápida.
+function preNf() {
+  const raw = $('#nf-in').value;
+  const hint = $('#nf-hint');
+  const f = raw.trim() ? parseFechaNatural(raw) : null;
+  if (!f) { hint.innerHTML = ''; return; }
+  const nombre = (sinFraseFecha(raw, f) || raw).trim();
+  const d = new Date(f.iso + 'T12:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+  hint.innerHTML = `📅 <b>${esc(d)}</b> · título: «${esc(nombre)}»`;
+}
+async function crearNf() {
+  const raw = $('#nf-in').value.trim();
+  if (!raw) { $('#nf-in').focus(); return; }
+  if (!B || !B.usuario || !B.usuario.admin) return toast('Solo el admin crea tareas (el token de Asana es suyo)');
+  const f = parseFechaNatural(raw);
+  const nombre = (f ? sinFraseFecha(raw, f) : raw) || raw;
+  const due = f ? f.iso : null;
+  const proy = (FILT.proy && (B.proyectos || []).some((p) => p.nombre === FILT.proy)) ? FILT.proy
+    : ST.ultProy && (B.proyectos || []).some((p) => p.nombre === ST.ultProy) ? ST.ultProy
+    : (B.proyectos || [])[0]?.nombre || null;
+  if (proy && ST.ultProy !== proy) { ST.ultProy = proy; guardar(); }
+  const btn = $('#nuevo-fijo .bt.pri'); if (btn) btn.disabled = true;
+  try {
+    const r = await api('/api/tareas', { method: 'POST', body: JSON.stringify({ nombre, proyecto: proy, seccion: null, due }) });
+    $('#nf-in').value = ''; $('#nf-hint').innerHTML = '';
+    toast(r.duplicada ? 'Ya existía esa tarea: te llevo a ella' : 'Tarea creada: ' + nombre);
+    await cargar();
+    if (r.gid && !B.tareas.some((t) => t.gid === r.gid)) setTimeout(() => cargar().catch(() => {}), 3500);
+  } catch (e) {
+    try { await new Promise((s) => setTimeout(s, 1500)); await cargar(); } catch { /* solo */ }
+    if (B.tareas.some((t) => t.nombre === nombre)) { $('#nf-in').value = ''; toast('Tarea creada: ' + nombre); if (btn) btn.disabled = false; return; }
+    toast('Error: ' + e.message);
+  }
+  if (btn) btn.disabled = false;
+}
 // mientras se escribe, avisa de la fecha detectada y de cómo quedará el título
 function preQadd() {
   const raw = $('#qadd-in').value;
@@ -1757,7 +1822,7 @@ async function addSub() {
   const i = $('#st-nombre'); if (!i.value.trim()) return;
   try { await api(`/api/tarea/${FICHA}/subtarea`, { method: 'POST', body: JSON.stringify({ nombre: i.value }) }); i.value = ''; await pintarFicha(); } catch (e) { toast('Error: ' + e.message); }
 }
-// atajos de teclado: / buscar · j/k mover · Enter ficha · s sincronizar · n nueva · t tablero · Esc cerrar
+// atajos de teclado: / buscar · j/k mover · Enter ficha · s sincronizar · n campo de alta · m modal · t tablero · Esc cerrar
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#qadd')?.style.display !== 'none') { cerrarQadd(); return; }
   if (e.key === 'Escape' && $('#fmenu')?.classList.contains('on')) { cerrarFechaQ(); return; }
@@ -1782,8 +1847,9 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '?') { e.preventDefault(); abrirAtajos(); return; } // la ayuda se promete en el onboarding
   if (e.key === '/') { const s = $('#barra input[type=search]'); if (s) { e.preventDefault(); s.focus(); s.select(); } return; }
   if (e.key === 's') { e.preventDefault(); syncConIndicador().then((r) => { if (r) toast(r.total + ' tareas al día'); }).catch((err) => toast('Sync falló: ' + err.message)); return; }
-  if (e.key === 'n') { e.preventDefault(); abrirNueva(); return; } // modal completo: título, proyecto, sección y fecha
-  if (e.key === 'N') { e.preventDefault(); abrirQadd(); return; } // Shift+n: alta rápida de una línea
+  if (e.key === 'n') { e.preventDefault(); const i = $('#nf-in'); if (i) { i.focus(); i.select(); return; } abrirNueva(); return; } // el campo de alta rápida visible; si no existe, modal completo
+  if (e.key === 'N') { e.preventDefault(); abrirQadd(); return; } // Shift+n: enfoca el campo fijo de alta
+  if (e.key === 'm') { e.preventDefault(); abrirNueva(); return; } // modal completo: título, proyecto, sección y fecha
   if (e.key === 'a') { e.preventDefault(); abrirBuzon(); return; }
   if (e.key === 't' && MODO_TAB.includes(ST.vista)) { e.preventDefault(); setModo(ST.modo === 'tablero' ? 'lista' : 'tablero'); return; }
   if (e.key === 'j' || e.key === 'k') { e.preventDefault(); moverSel(e.key === 'j' ? 1 : -1); return; }
@@ -1831,6 +1897,9 @@ function pintaUsuario() {
   const eq = $('#u-equipo'); if (eq) eq.style.display = u.admin ? '' : 'none';
   // los pendientes de lanzamiento también: son huecos del propio Enfoque, no tareas de Asana
   const pd = $('#u-pendientes'); if (pd) pd.style.display = u.admin ? '' : 'none';
+  // el campo fijo de nueva tarea: solo el admin crea (el token de Asana es suyo); el operativo
+  // ve el onboarding con su texto en vez de un campo que le daría 403
+  const nf = $('#nuevo-fijo'); if (nf) nf.style.display = u.admin ? 'flex' : 'none';
   if (u.admin) pintaPendienteMenu();
 }
 function toggleUsuario(ev) {
@@ -2022,7 +2091,7 @@ function pedirConfirmacion(titulo, detalle) {
   });
 }
 function abrirAtajos() {
-  const ATAJOS = [['/', 'Buscar'], ['j / k', 'Bajar / subir por la lista y el tablero'], ['Enter', 'Abrir ficha de la fila o tarjeta marcada'], ['x', 'Marcar la selección como hecha'], ['s', 'Sincronizar con Asana'], ['n', 'Nueva tarea: título, proyecto, sección y fecha'], ['N', 'Alta rápida: una línea con fecha natural'], ['a', 'Abrir avisos'], ['t', 'Alternar lista / tablero'], ['Shift+clic', 'Selecciona en bloque desde la última marcada'], ['Ctrl/⌘ + Enter', 'Enviar comentario'], ['Esc', 'Cerrar ficha, modal o menú']];
+  const ATAJOS = [['/', 'Buscar'], ['j / k', 'Bajar / subir por la lista y el tablero'], ['Enter', 'Abrir ficha de la fila o tarjeta marcada'], ['x', 'Marcar la selección como hecha'], ['s', 'Sincronizar con Asana'], ['n / N', 'Ir al campo de alta: escribe la tarea y pulsa Enter'], ['m', 'Nueva tarea completa: título, proyecto, sección y fecha'], ['a', 'Abrir avisos'], ['t', 'Alternar lista / tablero'], ['Shift+clic', 'Selecciona en bloque desde la última marcada'], ['Ctrl/⌘ + Enter', 'Enviar comentario'], ['Esc', 'Cerrar ficha, modal o menú']];
   $('#atajos').innerHTML = `
     <div class="cfg-cab"><h2>Atajos de teclado</h2><button class="ic" onclick="cerrarAtajos()" title="Cerrar">✕</button></div>
     <div class="cfg-sec">${ATAJOS.map(([k, v]) => `<div class="cfg-fila"><div class="desc">${v}</div><span class="kcap">${k}</span></div>`).join('')}</div>`;

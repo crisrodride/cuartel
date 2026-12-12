@@ -1077,6 +1077,10 @@ const server = await import('node:http').then(({ createServer }) => createServer
       if (fch && !/^\d{4}-\d{2}-\d{2}$/.test(fch)) return send(res, 400, { error: 'fecha ha de ser AAAA-MM-DD' });
       const proy = (await fuente.projects()).find((x) => String(x.name).toLowerCase() === String(proyecto || '').trim().toLowerCase());
       if (!proy) return send(res, 400, { error: `proyecto no conocido (${proyecto || 'vacío'})` });
+      // ¿ya existe una tarea con este título en este proyecto? (doble clic, doble Enter, reintento
+      // tras un 5xx): en vez de crear un duplicado, se devuelve la que hay y se avisa.
+      const ya = db.prepare('SELECT gid FROM tareas WHERE nombre=? AND proyecto_gid=?').get(String(nombre).trim(), proy.gid);
+      if (ya) return send(res, 200, { ok: true, gid: ya.gid, nombre: String(nombre).trim(), duplicada: true });
       let nueva;
       try { nueva = await crearTareaSegura({ nombre: String(nombre).trim(), proyecto_gid: proy.gid, due: fch || null, seccion: String(seccion || '').trim() || null }); }
       catch (e) { return send(res, 502, { error: 'Asana: ' + String(e?.message || e).slice(0, 160) }); }

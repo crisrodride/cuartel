@@ -219,6 +219,12 @@ try {
   check('crear sin título -> 400', rN.status === 400, String(rN.status));
   const rP = await fetch(`http://localhost:${PORT_MAIN}/api/tareas`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"nombre":"x","proyecto":"Inventado"}' });
   check('proyecto no conocido -> 400', rP.status === 400, String(rP.status));
+  // mismo título dos veces en el mismo proyecto: no duplica, devuelve la que hay
+  const dup1 = await post(`http://localhost:${PORT_MAIN}/api/tareas`, { nombre: 'smoke: duplicada', proyecto: 'Empresa' });
+  const dup2 = await post(`http://localhost:${PORT_MAIN}/api/tareas`, { nombre: 'smoke: duplicada', proyecto: 'Empresa' });
+  check('título repetido: 200 y duplicada:true, mismo gid', dup2.duplicada === true && dup2.gid === dup1.gid, JSON.stringify({ dup1: dup1.gid, dup2 }));
+  const bDup = await get(`http://localhost:${PORT_MAIN}/api/board`);
+  check('título repetido: sigue una sola tarea en el espejo', bDup.tareas.filter((t) => t.nombre === 'smoke: duplicada').length === 1);
 
   // auto-asignacion: vencida + sin dueño -> duena del token (Cristian), con nota en Asana
   const tHuerf = await post(`http://localhost:${PORT_MAIN}/api/tareas`, { nombre: 'smoke: huerfana vencida', proyecto: 'Empresa', due: '2026-01-05' });

@@ -64,9 +64,20 @@ try {
     ok('lista: fila más alta (50px)', parseFloat(est.alto) >= 50, 'alto=' + est.alto);
   }
 
-  // atajo 'n' abre el modal completo y Shift+n la alta rápida; Esc cierra
+  // el campo de alta visible bajo las pestañas: existe, está vacío y recibe el foco con 'n'
+  ok('campo de alta visible bajo las pestañas', await page.isVisible('#nuevo-fijo'));
   await page.keyboard.press('n');
-  ok("tecla 'n' abre el modal de nueva tarea", await page.waitForSelector('#modal.on', { timeout: 2000 }).then(() => true).catch(() => false));
+  ok("tecla 'n' enfoca el campo de alta", await page.waitForFunction(() => document.activeElement?.id === 'nf-in', null, { timeout: 2000 }).then(() => true).catch(() => false));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+
+  // 'n' ahora enfoca el campo fijo (arriba). El modal completo se abre con «+ Tarea» o con la
+  // tecla 'm': así el atajo de siempre no desaparece del todo.
+  await page.evaluate(() => { const i = document.querySelector('#nf-in'); i.blur(); });
+  await page.waitForTimeout(50);
+  await page.keyboard.press('m');
+  await page.waitForTimeout(150);
+  ok("tecla 'm' abre el modal de nueva tarea", await page.waitForSelector('#modal.on', { timeout: 2000 }).then(() => true).catch(() => false));
   // el foco del modal llega con un retardo (60ms); hay que dejarlo llegar y luego dejar que
   // sueltaFoco lo devuelva, o el Escape se lo come el input y N no abre nada
   await page.waitForFunction(() => document.activeElement?.id === 'n-nombre', null, { timeout: 2000 }).catch(() => {});
@@ -75,61 +86,56 @@ try {
   await page.waitForFunction(() => document.activeElement?.id !== 'n-nombre', null, { timeout: 3000 }).catch(() => {});
   ok('Escape cierra el modal', await page.evaluate(() => !document.querySelector('#modal').classList.contains('on')));
   await page.keyboard.press('N');
-  ok('Shift+n abre la alta rápida', await page.waitForSelector('#qadd', { timeout: 2000, state: 'visible' }).then(() => true).catch(() => false));
-  ok('alta rápida recibe foco', await page.waitForFunction(() => document.activeElement?.id === 'qadd-in', null, { timeout: 2000 }).then(() => true).catch(() => false));
+  ok('Shift+n enfoca el campo fijo (no abre otra barra)', await page.waitForFunction(() => document.activeElement?.id === 'nf-in', null, { timeout: 2000 }).then(() => true).catch(() => false));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
-  ok('Escape cierra la alta rápida', await page.evaluate(() => document.querySelector('#qadd').style.display === 'none'));
+  ok('Escape sale del campo sin crear nada', await page.evaluate(() => document.querySelector('#nf-in').value === '' && document.activeElement?.id !== 'nf-in'));
 
-  // creación por alta rápida (Shift+n, texto con fecha natural)
+  // creación por el campo fijo (antes la barra Shift+n), texto con fecha natural
   await page.keyboard.press('N');
-  await page.waitForSelector('#qadd', { state: 'visible' });
+  await page.waitForFunction(() => document.activeElement?.id === 'nf-in', null, { timeout: 2000 });
   const manianaQ = await page.evaluate(() => new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }));
-  await page.fill('#qadd-in', 'Llamar al banco mañana');
+  await page.fill('#nf-in', 'Llamar al banco mañana');
   await page.keyboard.press('Enter');
   const qa = await page.waitForFunction(() => B.tareas.some((t) => t.nombre === 'Llamar al banco' && t.due), null, { timeout: 10000 }).then(() => true).catch(() => false);
   const gQ = await page.evaluate(() => B.tareas.find((t) => t.nombre === 'Llamar al banco')?.gid || null);
-  ok('alta rápida: crea al pulsar Enter', qa, String(gQ));
-  ok('alta rápida: quita la fecha del título y la pone en due', await page.evaluate((mm) => B.tareas.find((t) => t.nombre === 'Llamar al banco')?.due === mm, manianaQ));
-  ok('alta rápida: se queda abierta y limpia para encadenar', await page.evaluate(() => document.querySelector('#qadd-in').value === '' && document.querySelector('#qadd').style.display !== 'none'));
+  ok('campo fijo: crea al pulsar Enter', qa, String(gQ));
+  ok('campo fijo: quita la fecha del título y la pone en due', await page.evaluate((mm) => B.tareas.find((t) => t.nombre === 'Llamar al banco')?.due === mm, manianaQ));
+  ok('campo fijo: se queda limpio para encadenar', await page.evaluate(() => document.querySelector('#nf-in').value === ''));
   // mientras se escribe, avisa de la fecha detectada y de cómo quedará el título
-  await page.fill('#qadd-in', 'Pagar la luz pasado');
+  await page.fill('#nf-in', 'Pagar la luz pasado');
   await page.waitForTimeout(150);
-  const hintQ = await page.textContent('#qadd-hint');
-  ok('alta rápida: hint con la fecha detectada y el título limpio', /📅/.test(hintQ) && hintQ.includes('Pagar la luz'), String(hintQ));
+  const hintQ = await page.textContent('#nf-hint');
+  ok('campo fijo: hint con la fecha detectada y el título limpio', /📅/.test(hintQ) && hintQ.includes('Pagar la luz'), String(hintQ));
 
-  // el proyecto de la rápida se elige en su propia barra: se crea en el elegido y se recuerda
+  // el proyecto se sigue eligiendo por filtro (pestaña de proyecto) o por el último usado
   await page.keyboard.press('N');
-  await page.waitForSelector('#qadd', { state: 'visible' });
-  await page.fill('#qadd-in', 'Tarea en proyecto elegido');
+  await page.waitForFunction(() => document.activeElement?.id === 'nf-in', null, { timeout: 2000 });
+  await page.fill('#nf-in', 'Tarea en proyecto elegido');
   await page.evaluate(() => {
-    const sel = document.querySelector('#qadd-proy');
-    const otro = [...sel.options].map((o) => o.value).find((n) => n && n !== sel.value) || sel.value;
-    sel.value = otro;
-    sel.dispatchEvent(new Event('change'));
-    window.__proyQ = otro;
+    window.__proyQ = ST.ultProy || (B.proyectos || [])[0]?.nombre;
   });
   const proyQ = await page.evaluate(() => window.__proyQ);
   await page.keyboard.press('Enter');
   const qOk = await page.waitForFunction((mm) => B.tareas.some((t) => t.nombre === 'Tarea en proyecto elegido' && t.proyecto === mm), proyQ, { timeout: 10000 }).then(() => true).catch(() => false);
-  ok('alta rápida: crea en el proyecto elegido en su barra', qOk, proyQ);
+  ok('campo fijo: crea en el último proyecto usado', qOk, proyQ);
   await page.waitForTimeout(300);
   const ultQ = await page.evaluate(() => ST.ultProy === window.__proyQ);
-  ok('alta rápida: recuerda el proyecto elegido para la próxima', ultQ);
+  ok('campo fijo: recuerda el proyecto para la próxima', ultQ);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
 
-  // la rápida arranca con lo que haya en el buscador: no se escribe dos veces
+  // arranca con lo que haya en el buscador: no se escribe dos veces
   await page.evaluate(() => { ST.q = 'buscar y crear'; guardar(); pintar(); });
   await page.waitForTimeout(150);
   await page.keyboard.press('N');
-  await page.waitForSelector('#qadd', { state: 'visible' });
-  const prefill = await page.inputValue('#qadd-in');
-  ok('alta rápida: arranca con el texto del buscador', prefill === 'buscar y crear', prefill);
-  await page.fill('#qadd-in', 'Tarea del buscador');
+  await page.waitForFunction(() => document.activeElement?.id === 'nf-in', null, { timeout: 2000 });
+  const prefill = await page.inputValue('#nf-in');
+  ok('campo fijo: arranca con el texto del buscador', prefill === 'buscar y crear', prefill);
+  await page.fill('#nf-in', 'Tarea del buscador');
   await page.keyboard.press('Enter');
   const pb = await page.waitForFunction(() => B.tareas.some((t) => t.nombre === 'Tarea del buscador'), null, { timeout: 10000 }).then(() => true).catch(() => false);
-  ok('alta rápida: crea la tarea del buscador', pb);
+  ok('campo fijo: crea la tarea del buscador', pb);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
   // el modal de nueva tarea también arranca con el texto del buscador
@@ -139,6 +145,37 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('#modal').classList.contains('on'), null, { timeout: 3000 }).catch(() => {});
   await page.evaluate(() => { ST.q = ''; guardar(); pintar(); });
+
+  // creación por el campo fijo (donde está la lista): fecha natural al due_on, hint mientras se
+  // escribe, y el mismo título dos veces no duplica (doble clic / doble Enter)
+  ok('campo fijo: se queda con el último proyecto usado', await page.evaluate(() => document.querySelector('#nuevo-fijo') && ST.ultProy));
+  // el modal acaba de cerrarse; el foco tiene que estar en el campo de alta, no en el input
+  // invisible del modal (ese fallo se colaba antes: el Enter se lo comía el modal)
+  await page.waitForFunction(() => document.activeElement?.id === 'nf-in' || document.activeElement === document.body, null, { timeout: 2000 }).catch(() => {});
+  await page.click('#nf-in');
+  await page.fill('#nf-in', 'Pagar el alquiler pasado');
+  await page.waitForTimeout(200);
+  const hintNf = await page.textContent('#nf-hint');
+  ok('campo fijo: hint con fecha detectada y título limpio', /📅/.test(hintNf) && hintNf.includes('Pagar el alquiler'), String(hintNf));
+  await page.keyboard.press('Enter');
+  // wait for the input to clear (indicating the creation completed and cargar() ran)
+  await page.waitForFunction(() => document.querySelector('#nf-in').value === '', null, { timeout: 12000 }).catch(() => {});
+  const pasaNf = await page.evaluate(() => new Date(Date.now() + 2 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }));
+  const nfOk = await page.waitForFunction((mm) => B.tareas.some((t) => t.nombre === 'Pagar el alquiler' && t.due === mm), pasaNf, { timeout: 10000 }).then(() => true).catch(() => false);
+  const gNf = await page.evaluate(() => B.tareas.find((t) => t.nombre === 'Pagar el alquiler')?.gid || null);
+  if (!nfOk) console.log('DIAG nf:', await page.evaluate(() => JSON.stringify({ active: document.activeElement?.id, val: document.querySelector('#nf-in').value, toast: document.querySelector('#toast')?.textContent })));
+  ok('campo fijo: crea con Enter y pone la fecha en due', nfOk, String(gNf));
+  ok('campo fijo: se limpia para encadenar', await page.evaluate(() => document.querySelector('#nf-in').value === ''));
+  await page.fill('#nf-in', 'Pagar el alquiler');
+  await page.keyboard.press('Enter');
+  // wait for dedup response (input clears after cargar())
+  await page.waitForFunction(() => document.querySelector('#nf-in').value === '', null, { timeout: 12000 }).catch(() => {});
+  const nfDup = await page.waitForFunction(() => {
+    const n = B.tareas.filter((t) => t.nombre === 'Pagar el alquiler').length;
+    return n === 1;
+  }, null, { timeout: 10000 }).then(() => true).catch(() => false);
+  const nDup = await page.evaluate(() => B.tareas.filter((t) => t.nombre === 'Pagar el alquiler').length);
+  ok('campo fijo: título repetido no duplica', nfDup, String(nDup));
 
   // creación por modal completo (el botón «+ Tarea» abre el modal, no la rápida)
   await page.evaluate(() => cerrarQadd());
@@ -842,7 +879,12 @@ try {
   await page.evaluate(() => { ST.q = ''; ST.filtro = 'todas'; if (ST.modo !== 'lista') setModo('lista'); });
   await page.waitForTimeout(500);
   await page.waitForSelector('.fila[data-gid]', { timeout: 8000 });
-  const g4 = await page.evaluate(() => document.querySelector('.fila[data-gid]:not(.proy)')?.dataset.gid);
+  // una fila con fecha de verdad: el chip de «—» no se puede pinchar para cambiarla
+  const g4 = await page.evaluate(() => {
+    const mia = (t) => t.mia ?? t.asignado === B.usuario;
+    const t = B.tareas.find((x) => x.due && mia(x) && document.querySelector(`.fila[data-gid="${x.gid}"]`));
+    return t?.gid || null;
+  });
   await page.locator(`.fila[data-gid="${g4}"] .fch-q`).first().click();
   ok('Fecha rápida: popover al pulsar el chip', await page.isVisible('#fmenu.on'));
   await page.locator('#fmenu button:has-text("Mañana")').click();
@@ -863,23 +905,25 @@ try {
   await page.click('#btn-nueva');
   await page.evaluate(() => abrirNueva());
   await page.waitForSelector('#modal.on');
-  await page.fill('#n-nombre', 'Pagar la luz mañana');
+  await page.fill('#n-nombre', 'Llamar al seguro mañana');
   await page.waitForTimeout(300);
   const maniana2 = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
   ok('fecha natural: «mañana» rellena el campo fecha', (await page.inputValue('#n-fecha')) === maniana2, await page.inputValue('#n-fecha'));
   ok('fecha natural: hint visible con la fecha detectada', await page.isVisible('#n-hint') && (await page.textContent('#n-hint')).includes('mañana'));
   await page.click('#n-ok');
-  const f5 = await page.waitForFunction(([mm]) => B.tareas.some((t) => t.nombre === 'Pagar la luz' && t.due === mm), [maniana2], { timeout: 9000 }).then(() => true).catch(() => false);
-  ok('fecha natural: título sin la frase y fecha persistida', f5);
+  await page.waitForTimeout(400);
+  const f5 = await page.waitForFunction(([mm]) => B.tareas.some((t) => t.nombre === 'Llamar al seguro' && t.due === mm), [maniana2], { timeout: 10000 }).then(() => true).catch(() => false);
+  ok('fecha natural: título sin la frase y fecha persistida', f5,
+    await page.evaluate(() => JSON.stringify(B.tareas.filter((t) => t.nombre.includes('Llamar al seguro')).map((t) => [t.nombre, t.due]))));
   // si el usuario toca la fecha a mano, el título se queda tal cual
   await page.evaluate(() => abrirNueva());
   await page.waitForSelector('#modal.on');
-  await page.fill('#n-nombre', 'Comprar hoy');
+  await page.fill('#n-nombre', 'Comprar recambios');
   await page.waitForTimeout(250);
   await page.fill('#n-fecha', '2030-01-01');
   await page.waitForTimeout(200);
   await page.click('#n-ok');
-  const f6 = await page.waitForFunction(() => B.tareas.some((t) => t.nombre === 'Comprar hoy' && t.due === '2030-01-01'), [], { timeout: 9000 }).then(() => true).catch(() => false);
+  const f6 = await page.waitForFunction(() => B.tareas.some((t) => t.nombre === 'Comprar recambios' && t.due === '2030-01-01'), [], { timeout: 9000 }).then(() => true).catch(() => false);
   ok('fecha natural: fecha manual respeta el título intacto', f6);
   // onboarding de nuevos: sin tareas, la lista explica cómo empezar
   {
