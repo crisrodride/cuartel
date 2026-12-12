@@ -736,6 +736,23 @@ try {
   const devuelto = await page.waitForFunction((gg) => B.tareas.some((t) => t.gid === gg) && !(B.hechas || []).some((t) => t.gid === gg), gQuick, { timeout: 9000 }).then(() => true).catch(() => false);
   ok('lista: Deshacer devuelve la tarea a pendientes', devuelto);
   ok('lista: la fila del limbo desaparece tras deshacer', await page.waitForFunction((gg) => !document.querySelector(`.fila[data-gid="${gg}"].hecha-desp`), gQuick, { timeout: 6000 }).then(() => true).catch(() => false));
+  // ---- +1 día al pasar el ratón: mueve la fecha sin abrir la ficha ----
+  await page.waitForSelector(`.fila[data-gid="${gQuick}"] .q-mas`, { timeout: 5000 });
+  const antesQ = await page.evaluate((gg) => B.tareas.find((t) => t.gid === gg)?.due || null, gQuick);
+  const esperadoQ = antesQ ? await page.evaluate((dd) => {
+    const b = new Date(dd + 'T12:00'); b.setDate(b.getDate() + 1);
+    return b.toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
+  }, antesQ) : await page.evaluate(() => new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }));
+  await page.hover(`.fila[data-gid="${gQuick}"]`);
+  await page.waitForTimeout(200);
+  ok('lista: el +1d aparece al pasar el ratón', await page.isVisible(`.fila[data-gid="${gQuick}"] .q-mas`));
+  await page.click(`.fila[data-gid="${gQuick}"] .q-mas`);
+  const masQ = await page.waitForFunction(([gg, esp]) => {
+    const t = B.tareas.find((x) => x.gid === gg);
+    return !!t && t.due === esp;
+  }, [gQuick, esperadoQ], { timeout: 9000 }).then(() => true).catch(() => false);
+  const dueQ = await page.evaluate((gg) => B.tareas.find((t) => t.gid === gg)?.due || null, gQuick);
+  ok('lista: +1d mueve la fecha al día siguiente', masQ, `antes=${antesQ} ahora=${dueQ} esperado=${esperadoQ}`);
   await page.click('#pest button:has-text("Mis tareas")');
   await page.waitForTimeout(400);
   // ---- menú de usuario + ajustes + atajos + densidad ----

@@ -61,6 +61,12 @@
   .fila:hover .q-hecha, .fila:focus-within .q-hecha { opacity: .75; }
   .q-hecha:hover { opacity: 1 !important; border-color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--sup)); }
   .q-hecha:active { transform: scale(.92); }
+  /* +1 día al pasar el ratón por la fila: reprogramar la fecha sin abrir la ficha */
+  .q-mas { margin-left: 6px; width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--borde); background: var(--sup); color: var(--mut); font-size: 13px; line-height: 1; cursor: pointer; flex: none; opacity: 0; transition: opacity .1s; padding: 0; }
+  .q-mas::before { content: "+1d"; font-size: 9.5px; font-weight: 700; }
+  .fila:hover .q-mas, .fila:focus-within .q-mas { opacity: .75; }
+  .q-mas:hover { opacity: 1 !important; border-color: var(--acento); color: var(--tx); background: color-mix(in srgb, var(--acento) 12%, var(--sup)); }
+  .q-mas:active { transform: scale(.92); }
   /* fila en limbo tras cerrarla: tachada, aclara y ofrece deshacer antes de desaparecer */
   .fila.hecha-desp .t, .kcard.hecha-desp .t { text-decoration: line-through; color: var(--mut); }
   .fila.hecha-desp, .kcard.hecha-desp { opacity: .6; }
@@ -1020,7 +1026,7 @@ function fila(t, { mat = -1 } = {}) {
   const mover = mat >= 0 ? `<div class="d-mover"><select class="est" title="Mover a otro cuadrante" onchange="moverCuadrante('${t.gid}', this)">${(B.matriz || []).map((c, i) => `<option ${i === mat ? 'selected' : ''} value="${i}">${esc(c.seccion)}</option>`).join('')}</select></div>` : '';
   return `<div class="fila${mat >= 0 ? ' mat' : ''}" data-gid="${t.gid}" onclick="selTarea(event, '${t.gid}')">
     <div><button class="chk" title="Marcar como hecha" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button></div>
-    <div class="tit">${foco}<span class="t linkt" title="Abrir ficha (clic normal; Shift+clic selecciona en bloque)" onclick="event.stopPropagation();abrirFicha('${t.gid}')">${cand}${esc(t.nombre)}</span>${subs}<button class="q-hecha" title="Hecha ahora mismo (se puede deshacer)" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button><a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a></div>
+    <div class="tit">${foco}<span class="t linkt" title="Abrir ficha (clic normal; Shift+clic selecciona en bloque)" onclick="event.stopPropagation();abrirFicha('${t.gid}')">${cand}${esc(t.nombre)}</span>${subs}<button class="q-mas" title="+1 día (la fecha se mueve sin abrir la ficha)" onclick="event.stopPropagation();masDia('${t.gid}')"></button><button class="q-hecha" title="Hecha ahora mismo (se puede deshacer)" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button><a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a></div>
     <div class="d-fecha">${chipFechaQ(t)}</div>
     <div class="d-proy">${chipProy(t.proyecto)}</div>
     <div class="d-sec sec" title="${esc(t.seccion)}">${esc(t.seccion || '—')}</div>
@@ -1388,6 +1394,23 @@ async function hecha(gid, el) {
     if (fila) fila.classList.remove('hecha-fila');
     toast('Error: ' + e.message);
   }
+}
+// +1 día desde la fila: si la tarea ya vence, suma un día a su fecha; si no, se pone la de mañana
+async function masDia(gid) {
+  const t = B.tareas.find((x) => x.gid === gid);
+  let nuevo;
+  if (t && t.due) {
+    const base = new Date(t.due + 'T12:00');
+    base.setDate(base.getDate() + 1);
+    nuevo = base.toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
+  } else {
+    nuevo = diaISO(1); // mañana
+  }
+  try {
+    await api(`/api/tarea/${gid}/fecha`, { method: 'POST', body: JSON.stringify({ due: nuevo }) });
+    toast('Para el ' + nuevo);
+    await cargar();
+  } catch (e) { toast('Error: ' + e.message); }
 }
 // deshace un cierre hecho desde la lista: vuelve a pendientes y quita la fila del limbo
 async function deshacerHecha(gid, fila) {
