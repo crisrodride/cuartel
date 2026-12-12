@@ -643,6 +643,13 @@ try {
   await page.waitForTimeout(400);
   // ---- menú de usuario + ajustes + atajos + densidad ----
   ok('avatar de usuario visible', await page.isVisible('#u-av'));
+  // el punto de avisos vive dentro del avatar: tiene que sobrevivir a pintaUsuario()
+  // (que antes barría el textContent del botón y se lo llevaba)
+  ok('el avatar muestra las iniciales y conserva el punto', await page.evaluate(() => {
+    const av = document.querySelector('#u-av');
+    const txt = [...av.childNodes].find((n) => n.nodeType === 3);
+    return txt && txt.textContent.trim().length > 0 && !!av.querySelector('#u-av-punto');
+  }));
   await page.click('#u-av');
   await page.waitForTimeout(300);
   ok('menú de usuario abre', await page.evaluate(() => document.querySelector('#u-menu').classList.contains('on')));
