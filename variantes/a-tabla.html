@@ -1942,7 +1942,7 @@ function abrirBuzon() {
   $('#cfg-fondo').classList.add('on'); $('#buzon').classList.add('on');
 }
 // una fila de la bandeja: clic abre la ficha; se agrupa por tipo en abrirBuzon
-const bzFila = (a) => `<button class="bz-fila" onclick="cerrarBuzon(); abrirFicha('${a.gid}')"><span class="ic-av">${a.icono}</span><span class="txt"><b>${esc(a.titulo)}</b><small>${esc(a.detalle)}</small></span></button>`;
+const bzFila = (a) => `<button class="bz-fila" onclick="cerrarBuzon(); marcarNotifsLeidas('${a.gid}'); abrirFicha('${a.gid}')"><span class="ic-av">${a.icono}</span><span class="txt"><b>${esc(a.titulo)}</b><small>${esc(a.detalle)}</small></span></button>`;
 function cerrarBuzon() { $('#cfg-fondo').classList.remove('on'); $('#buzon').classList.remove('on'); sueltaFoco($('#buzon')); }
 function pintaBadge() {
   const n = cuentaAvisos();
