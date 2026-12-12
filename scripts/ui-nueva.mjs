@@ -669,8 +669,8 @@ try {
   ok('ficha: renombrar persiste en el board', renOk);
   const renSrv = await page.evaluate(async (gg) => (await (await fetch('/api/board')).json()).tareas.find((t) => t.gid === gg)?.nombre, g3);
   ok('ficha: renombrado confirmado en el servidor', String(renSrv) === 'Título renombrado UI', String(renSrv));
-  // marcar hecha y devolver desde el pie
-  await page.click('.f-pie .bt.ok');
+  // marcar hecha y devolver desde el pie (el pie ahora tiene dos botones ok: «Marcar hecha» y «Cerrar y salir»)
+  await page.click('.f-pie .bt.ok:has-text("Marcar hecha")');
   const hechaOk = await page.waitForFunction((gg) => (B.hechas || []).some((t) => t.gid === gg), g3, { timeout: 9000 }).then(() => true).catch(() => false);
   ok('ficha: pie marca hecha', hechaOk);
   const devLbl = await page.waitForFunction(() => document.querySelector('.f-pie .bt')?.textContent?.includes('Devolver'), null, { timeout: 9000 }).then(() => true).catch(() => false);
