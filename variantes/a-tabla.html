@@ -310,7 +310,9 @@
 
   /* ---- menú de usuario (perfil / ajustes / salir) ---- */
   .u-wrap { position: relative; }
-  .u-av { width: 30px; height: 30px; border-radius: 999px; border: 1px solid var(--borde); background: hsl(var(--h, 210) 62% 46%); color: #fff; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; display: grid; place-items: center; padding: 0; }
+  .u-av { position: relative; width: 30px; height: 30px; border-radius: 999px; border: 1px solid var(--borde); background: hsl(var(--h, 210) 62% 46%); color: #fff; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; display: grid; place-items: center; padding: 0; }
+  .u-av .punto { position: absolute; top: -2px; right: -2px; min-width: 15px; height: 15px; border-radius: 999px; background: var(--pri); color: #fff; font-size: 9.5px; font-weight: 700; display: grid; place-items: center; padding: 0 3px; border: 2px solid var(--fondo); }
+  .u-av .punto:empty { display: none; }
   .u-av:hover { filter: brightness(1.08); }
   .u-menu { position: absolute; right: 0; top: 36px; width: 244px; background: var(--sup); border: 1px solid var(--borde); border-radius: 12px; box-shadow: 0 14px 40px rgba(15,23,42,.18); padding: 6px; z-index: 45; display: none; }
   .u-menu.on { display: block; }
@@ -469,7 +471,7 @@
     <span class="estado" id="estado"></span>
     <button class="ic" onclick="syncConIndicador().then((r) => { if (r) toast(r.total + ' tareas al día'); }).catch((e) => toast('Sync falló: ' + e.message))" title="Sincronizar con Asana">⟳</button>
     <button class="ic" id="avisos" onclick="activarAvisos()" title="Avisos push en este dispositivo">🔔</button>
-    <span class="u-wrap"><button class="u-av" id="u-av" onclick="toggleUsuario(event)" title="Tu cuenta y ajustes">—</button>
+    <span class="u-wrap"><button class="u-av" id="u-av" onclick="toggleUsuario(event)" title="Tu cuenta y ajustes">—<span class="punto" id="u-av-punto"></span></button>
       <div class="u-menu" id="u-menu">
         <div class="u-cab"><b id="u-nombre">—</b><span id="u-rol">—</span><small id="u-plan" style="display:none"></small><small id="u-alcance">—</small></div>
         <button class="u-item" id="u-buzon" onclick="cerrarMenuU(); abrirBuzon()" style="display:none">🔔 Avisos <span class="badge" id="u-badge" style="display:none">0</span></button>
@@ -1785,7 +1787,12 @@ function moverSel(d) {
 function pintaUsuario() {
   if (!B || !B.usuario) return;
   const u = B.usuario;
-  const av = $('#u-av'); av.textContent = iniciales(u.nombre).slice(0, 2); av.style.setProperty('--h', tono(u.nombre));
+  const av = $('#u-av');
+  // solo el nodo de texto: textContent barrería el punto de avisos que vive dentro del botón
+  let txt = [...av.childNodes].find((n) => n.nodeType === 3);
+  if (!txt) { txt = document.createTextNode(''); av.insertBefore(txt, av.firstChild); }
+  txt.textContent = iniciales(u.nombre).slice(0, 2);
+  av.style.setProperty('--h', tono(u.nombre));
   $('#u-nombre').textContent = u.nombre;
   $('#u-rol').textContent = u.admin ? 'Admin · crea y edita' : 'Operativo · decide y comenta';
   // plan del usuario (Stripe): solo muestra la línea si tiene plan de pago
@@ -1938,10 +1945,12 @@ function abrirBuzon() {
 const bzFila = (a) => `<button class="bz-fila" onclick="cerrarBuzon(); abrirFicha('${a.gid}')"><span class="ic-av">${a.icono}</span><span class="txt"><b>${esc(a.titulo)}</b><small>${esc(a.detalle)}</small></span></button>`;
 function cerrarBuzon() { $('#cfg-fondo').classList.remove('on'); $('#buzon').classList.remove('on'); sueltaFoco($('#buzon')); }
 function pintaBadge() {
-  const b = $('#u-badge'); if (!b) return;
   const n = cuentaAvisos();
-  b.textContent = n > 9 ? '9+' : String(n); b.style.display = n ? '' : 'none';
+  const b = $('#u-badge');
+  if (b) { b.textContent = n > 9 ? '9+' : String(n); b.style.display = n ? '' : 'none'; }
   const item = $('#u-buzon'); if (item) item.style.display = '';
+  // el punto sobre el avatar: sin abrir el menú se ve que hay avisos pendientes
+  const p = $('#u-av-punto'); if (p) { p.textContent = n > 9 ? '9+' : (n ? String(n) : ''); }
 }
 // modal de texto de la propia app: sustituye al prompt() del navegador, que se ve distinto,
 // se corta en móvil y bloquea la página entera. Devuelve el texto o null (cancelar).
