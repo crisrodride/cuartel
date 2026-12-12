@@ -55,6 +55,16 @@
   .tit span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
   .tit a.ir { margin-left: 8px; font-size: 12px; text-decoration: none; opacity: 0; flex: none; }
   .fila:hover .tit a.ir { opacity: .8; }
+  /* cierre rápido: al pasar el ratón por la fila sale un ✓ para terminarla sin ir a la ficha */
+  .q-hecha { margin-left: 8px; width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--borde); background: var(--sup); color: var(--ok); font-size: 12px; line-height: 1; cursor: pointer; flex: none; opacity: 0; transition: opacity .1s; padding: 0; }
+  .q-hecha::before { content: "✓"; }
+  .fila:hover .q-hecha, .fila:focus-within .q-hecha { opacity: .75; }
+  .q-hecha:hover { opacity: 1 !important; border-color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--sup)); }
+  .q-hecha:active { transform: scale(.92); }
+  /* fila en limbo tras cerrarla: tachada, aclara y ofrece deshacer antes de desaparecer */
+  .fila.hecha-desp .t, .kcard.hecha-desp .t { text-decoration: line-through; color: var(--mut); }
+  .fila.hecha-desp, .kcard.hecha-desp { opacity: .6; }
+  .deshacer { margin-left: 10px; flex: none; font-size: 12px; padding: 3px 10px; border-radius: 7px; }
   .sec { font-size: 12.5px; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block !important; line-height: 28px; }
   .grupo { display: flex; align-items: center; gap: 8px; padding: 11px 12px; font-weight: 650; cursor: pointer; user-select: none; border-bottom: 1px solid var(--blando); background: var(--sup); }
   .grupo:hover { background: var(--fila-hover); }
@@ -1010,7 +1020,7 @@ function fila(t, { mat = -1 } = {}) {
   const mover = mat >= 0 ? `<div class="d-mover"><select class="est" title="Mover a otro cuadrante" onchange="moverCuadrante('${t.gid}', this)">${(B.matriz || []).map((c, i) => `<option ${i === mat ? 'selected' : ''} value="${i}">${esc(c.seccion)}</option>`).join('')}</select></div>` : '';
   return `<div class="fila${mat >= 0 ? ' mat' : ''}" data-gid="${t.gid}" onclick="selTarea(event, '${t.gid}')">
     <div><button class="chk" title="Marcar como hecha" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button></div>
-    <div class="tit">${foco}<span class="t linkt" title="Abrir ficha (clic normal; Shift+clic selecciona en bloque)" onclick="event.stopPropagation();abrirFicha('${t.gid}')">${cand}${esc(t.nombre)}</span>${subs}<a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a></div>
+    <div class="tit">${foco}<span class="t linkt" title="Abrir ficha (clic normal; Shift+clic selecciona en bloque)" onclick="event.stopPropagation();abrirFicha('${t.gid}')">${cand}${esc(t.nombre)}</span>${subs}<button class="q-hecha" title="Hecha ahora mismo (se puede deshacer)" onclick="event.stopPropagation();hecha('${t.gid}', this)"></button><a class="ir" href="${enlaceAsana(t)}" target="_blank" rel="noopener" title="Abrir en Asana">↗</a></div>
     <div class="d-fecha">${chipFechaQ(t)}</div>
     <div class="d-proy">${chipProy(t.proyecto)}</div>
     <div class="d-sec sec" title="${esc(t.seccion)}">${esc(t.seccion || '—')}</div>
@@ -1352,22 +1362,41 @@ function pintar() {
   const bn = $('#btn-nueva'); if (bn) bn.style.display = B.usuario && B.usuario.admin ? '' : 'none';
   pestanas(); barra(); pintarTabla(); pintaBadge(); pintaSel();
 }
-// optimista: la fila se tacha al instante y sale de la lista; si el servidor falla, se deshace.
-// (el .chk es solo la casilla; la clase va en la fila para que se vea el tachado, no un tick flotando)
+// completar una tarea desde la lista/tablero (el .chk es solo la casilla; la clase va en la fila
+// para que se vea el tachado). Optimista, pero NO se borra en silencio: la fila se queda unos
+// segundos con un botón «Deshacer» y después sale; si el servidor falla se revierte el tachado.
 async function hecha(gid, el) {
   el.classList.add('hecha');
   const fila = el.closest('.fila, .kcard');
   if (fila) fila.classList.add('hecha-fila');
   try {
     await completarTarea(gid);
-    // la fila desaparece de la vista ya: el badge y los contadores se recalculan al instante
-    if (fila) fila.remove();
-    setTimeout(cargar, 350);
+    if (fila) {
+      fila.classList.add('hecha-desp');
+      const btn = document.createElement('button');
+      btn.className = 'bt deshacer';
+      btn.textContent = 'Deshacer';
+      btn.onclick = (ev) => { ev.stopPropagation(); deshacerHecha(gid, fila); };
+      const donde = fila.querySelector('.tit') || fila;
+      donde.appendChild(btn);
+      setTimeout(() => fila.remove(), 5200);
+    }
+    // el id se guarda en window.__hechaT para poder cortar la recarga en pruebas
+    window.__hechaT = setTimeout(cargar, 650);
   } catch (e) {
     el.classList.remove('hecha');
     if (fila) fila.classList.remove('hecha-fila');
     toast('Error: ' + e.message);
   }
+}
+// deshace un cierre hecho desde la lista: vuelve a pendientes y quita la fila del limbo
+async function deshacerHecha(gid, fila) {
+  try {
+    await api(`/api/tarea/${gid}/completar`, { method: 'POST', body: JSON.stringify({ completed: false }) });
+    toast('Devuelta a pendientes');
+    if (fila) fila.remove();
+    await cargar();
+  } catch (e) { toast('Error: ' + e.message); }
 }
 async function decide(gid, d) {
   // «Cambios» pide texto: se hace en el modal de la propia app (antes era el prompt() del
