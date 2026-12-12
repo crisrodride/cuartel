@@ -29,14 +29,20 @@
   .qadd-hint { position: absolute; left: 12px; right: 12px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
   .qadd-hint:empty { display: none; }
   .qadd-hint b { color: var(--tx); font-weight: 600; }
-  /* campo de nueva tarea SIEMPRE visible bajo las pestañas: el alta de una línea sin abrir modal */
-  .nuevo-fijo { position: relative; display: flex; gap: 8px; align-items: center; padding: 8px 20px 10px; }
-  .nuevo-fijo input { flex: 1; min-width: 180px; height: 38px; border: 1px solid var(--borde); background: var(--sup); border-radius: 9px; padding: 0 12px; font: inherit; font-size: 14px; color: var(--tx); transition: border-color .1s, box-shadow .1s; }
-  .nuevo-fijo input:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 16%, transparent); }
-  .nf-hint { position: absolute; left: 32px; right: 120px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  /* campo de nueva tarea SIEMPRE visible bajo las pestañas: fila estilo Asana «+ Añadir una
+     tarea…», con borde discontinuo y el + grande: tiene que parecer que se puede clicar, no
+     un input gris más. El alta de una línea sigue siendo: escribir y Enter. */
+  .nuevo-fijo { position: relative; display: flex; gap: 8px; align-items: center; padding: 10px 20px 12px; }
+  .nuevo-fijo .nf-mas { flex: none; width: 38px; height: 38px; border-radius: 10px; border: 1.5px dashed color-mix(in srgb, var(--acento) 55%, var(--borde)); background: color-mix(in srgb, var(--acento) 7%, var(--sup)); color: var(--acento); font-size: 20px; line-height: 1; cursor: pointer; transition: background .1s, border-color .1s; padding: 0; }
+  .nuevo-fijo .nf-mas:hover { background: color-mix(in srgb, var(--acento) 16%, var(--sup)); border-color: var(--acento); }
+  .nuevo-fijo input { flex: 1; min-width: 180px; height: 38px; border: 1.5px dashed var(--borde); background: var(--sup); border-radius: 10px; padding: 0 12px; font: inherit; font-size: 14px; color: var(--tx); transition: border-color .1s, box-shadow .1s, border-style .1s; }
+  .nuevo-fijo input::placeholder { color: var(--mut); }
+  .nuevo-fijo input:hover { border-color: color-mix(in srgb, var(--acento) 45%, var(--borde)); }
+  .nuevo-fijo input:focus { outline: none; border-style: solid; border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 16%, transparent); }
+  .nf-hint { position: absolute; left: 68px; right: 120px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
   .nf-hint:empty { display: none; }
   .nf-hint b { color: var(--tx); font-weight: 600; }
-  @media (max-width: 720px) { .nuevo-fijo { padding: 8px 12px 10px; } .nf-hint { left: 24px; right: 100px; } }
+  @media (max-width: 720px) { .nuevo-fijo { padding: 10px 12px 12px; } .nf-hint { left: 60px; right: 100px; } }
   .barra input[type=search] { flex: 1; min-width: 180px; height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 12px; transition: border-color .1s, box-shadow .1s; }
   .barra input[type=search]:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 16%, transparent); }
   .barra select { height: 34px; border: 1px solid var(--borde); background: var(--sup); border-radius: 8px; padding: 0 8px; }
@@ -53,19 +59,20 @@
   .fila > div:first-child { justify-content: center; border-left: 0; }
   .fila > .tit { border-left: 0; padding-left: 0; }
   .tit span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
-  .tit a.ir { margin-left: 8px; font-size: 12px; text-decoration: none; opacity: 0; flex: none; }
-  .fila:hover .tit a.ir { opacity: .8; }
-  /* cierre rápido: al pasar el ratón por la fila sale un ✓ para terminarla sin ir a la ficha */
-  .q-hecha { margin-left: 8px; width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--borde); background: var(--sup); color: var(--ok); font-size: 12px; line-height: 1; cursor: pointer; flex: none; opacity: 0; transition: opacity .1s; padding: 0; }
+  .tit a.ir { margin-left: 8px; font-size: 12px; text-decoration: none; opacity: .45; flex: none; }
+  .fila:hover .tit a.ir, .fila:focus-within .tit a.ir { opacity: .85; }
+  /* cierre rápido: ✓ para terminarla sin ir a la ficha. Se ve SIEMPRE (no solo al pasar el
+     ratón: en táctil no hay hover y antes no había forma de cerrarla sin abrir la ficha). */
+  .q-hecha { margin-left: 8px; width: 20px; height: 20px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--ok) 35%, var(--borde)); background: color-mix(in srgb, var(--ok) 6%, var(--sup)); color: var(--ok); font-size: 12px; line-height: 1; cursor: pointer; flex: none; opacity: .7; transition: opacity .1s, border-color .1s, background .1s; padding: 0; }
   .q-hecha::before { content: "✓"; }
-  .fila:hover .q-hecha, .fila:focus-within .q-hecha { opacity: .75; }
-  .q-hecha:hover { opacity: 1 !important; border-color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--sup)); }
+  .fila:hover .q-hecha, .fila:focus-within .q-hecha { opacity: 1; }
+  .q-hecha:hover { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--sup)); }
   .q-hecha:active { transform: scale(.92); }
-  /* +1 día al pasar el ratón por la fila: reprogramar la fecha sin abrir la ficha */
-  .q-mas { margin-left: 6px; width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--borde); background: var(--sup); color: var(--mut); font-size: 13px; line-height: 1; cursor: pointer; flex: none; opacity: 0; transition: opacity .1s; padding: 0; }
+  /* +1 día junto al título: reprogramar la fecha sin abrir la ficha. También siempre visible. */
+  .q-mas { margin-left: 6px; width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--borde); background: var(--sup); color: var(--mut); font-size: 13px; line-height: 1; cursor: pointer; flex: none; opacity: .7; transition: opacity .1s, border-color .1s, background .1s; padding: 0; }
   .q-mas::before { content: "+1d"; font-size: 9.5px; font-weight: 700; }
-  .fila:hover .q-mas, .fila:focus-within .q-mas { opacity: .75; }
-  .q-mas:hover { opacity: 1 !important; border-color: var(--acento); color: var(--tx); background: color-mix(in srgb, var(--acento) 12%, var(--sup)); }
+  .fila:hover .q-mas, .fila:focus-within .q-mas { opacity: 1; }
+  .q-mas:hover { border-color: var(--acento); color: var(--tx); background: color-mix(in srgb, var(--acento) 12%, var(--sup)); }
   .q-mas:active { transform: scale(.92); }
   /* fila en limbo tras cerrarla: tachada, aclara y ofrece deshacer antes de desaparecer */
   .fila.hecha-desp .t, .kcard.hecha-desp .t { text-decoration: line-through; color: var(--mut); }
@@ -484,7 +491,12 @@
     .fila.decide > .dec { grid-area: m; justify-content: flex-start; flex-wrap: wrap; }
     .fila.proy { grid-template-columns: 40px minmax(0,1fr) auto auto; grid-template-areas: none; }
     .tit a.ir { opacity: .7; }
+    /* en pantallas táctiles no hay hover: los botones de la fila y el ↗ se ven en reposo,
+       porque no hay forma de «pasar el ratón por encima» */
+    .q-hecha, .q-mas { opacity: 1; }
+    .tit a.ir { opacity: .85; }
   }
+  @media (hover: none) { .q-hecha, .q-mas { opacity: 1; } .tit a.ir { opacity: .85; } }
   @media (min-width: 721px) { .meta-m { display: none !important; } }
 </style>
 </head>
@@ -512,7 +524,8 @@
   </div>
   <div class="pest" id="pest"></div>
   <div class="nuevo-fijo" id="nuevo-fijo">
-    <input id="nf-in" placeholder="Añade una tarea: «llamar al banco mañana» — Enter para crearla" oninput="preNf()" onkeydown="if (event.key === 'Enter') crearNf(); if (event.key === 'Escape') { this.blur(); }">
+    <button class="nf-mas" onclick="const i = $('#nf-in'); i.focus(); i.select();" title="Añadir una tarea" aria-label="Añadir una tarea">+</button>
+    <input id="nf-in" placeholder="Añadir una tarea…  escribe «llamar al banco mañana» y pulsa Enter" oninput="preNf()" onkeydown="if (event.key === 'Enter') crearNf(); if (event.key === 'Escape') { this.blur(); }">
     <div class="nf-hint" id="nf-hint"></div>
     <button class="bt pri" onclick="crearNf()">Añadir</button>
   </div>
@@ -738,7 +751,8 @@ const guardar = () => localStorage.setItem('enfoque-a', JSON.stringify(ST));
 async function cargar() { B = await api('/api/board'); if ($('#quien')) $('#quien').textContent = B.quien ? '· ' + B.quien : ''; pintar(); pintaUsuario(); if (B.usuario && B.usuario.admin) cargarPlantillas(); cargarNotifs(); }
 async function cargarNotifs() {
   try {
-    // /api/notificaciones (Asana real) y /api/comentarios/recientes (espejo local) se combinan
+    // /api/notificaciones (solo fixtures/demo: /notifications no existe con el token real)
+    // y /api/comentarios/recientes (comentarios copiados de Asana + los de la app) se combinan
     const [a, b] = await Promise.allSettled([api('/api/notificaciones'), api('/api/comentarios/recientes')]);
     const de = (r) => (r.status === 'fulfilled' && Array.isArray(r.value.notificaciones)) ? r.value.notificaciones : [];
     NOTIFS = [...de(a), ...de(b)].filter((n) => n.tarea_gid);
@@ -1386,6 +1400,9 @@ function pintar() {
     ? '<span class="est-sinc">⟳ sincronizando…</span>'
     : (B.modo === 'demo' ? 'DEMO · ' : '') + 'Asana ' + haceCuanto(B.synced_at);
   const bn = $('#btn-nueva'); if (bn) bn.style.display = B.usuario && B.usuario.admin ? '' : 'none';
+  // el campo fijo de alta se muestra/oculta aquí mismo (antes solo en pintaUsuario, y si el
+  // board llegaba sin usuario el campo quedaba con el display inicial de la etiqueta: invisible)
+  const nf = $('#nuevo-fijo'); if (nf) nf.style.display = B.usuario && B.usuario.admin ? 'flex' : 'none';
   pestanas(); barra(); pintarTabla(); pintaBadge(); pintaSel();
 }
 // completar una tarea desde la lista/tablero (el .chk es solo la casilla; la clase va en la fila
@@ -1981,9 +1998,8 @@ function pintaUsuario() {
   const eq = $('#u-equipo'); if (eq) eq.style.display = u.admin ? '' : 'none';
   // los pendientes de lanzamiento también: son huecos del propio Enfoque, no tareas de Asana
   const pd = $('#u-pendientes'); if (pd) pd.style.display = u.admin ? '' : 'none';
-  // el campo fijo de nueva tarea: solo el admin crea (el token de Asana es suyo); el operativo
-  // ve el onboarding con su texto en vez de un campo que le daría 403
-  const nf = $('#nuevo-fijo'); if (nf) nf.style.display = u.admin ? 'flex' : 'none';
+  // el campo fijo de nueva tarea lo gestiona pintar() (display flex/none según admin); aquí no
+  // se toca: dos sitios pintando lo mismo se pisan cuando el board se recarga
   if (u.admin) pintaPendienteMenu();
 }
 function toggleUsuario(ev) {

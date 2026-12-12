@@ -50,6 +50,10 @@ try { db.exec('ALTER TABLE suscripciones ADD COLUMN keys TEXT'); } catch {}
 // avisos de Asana ya vistos (se marcan al abrir la ficha de la tarea): que el badge no
 // vuelva a contarlos tras recargar la página. GID de la notificación → fecha.
 try { db.exec('CREATE TABLE IF NOT EXISTS notifs_vistas (gid TEXT PRIMARY KEY, cuando TEXT)'); } catch {}
+// comentarios que la sync copia de Asana (la API /notifications no existe con este token:
+// los comentarios reales se recogen de /tasks/:gid/stories). `espejo` = se escribió en la
+// app, no hay que re-copiarlo nunca.
+try { db.exec('ALTER TABLE comentarios ADD COLUMN espejo INTEGER DEFAULT 0'); } catch {}
 
 // Estados del selector (4): «Hecho» NO es estado, es el tick completed de Asana.
 // El plan gratis no tiene Custom Fields (la API responde 402): el estado viaja en ETIQUETAS del workspace.
@@ -97,6 +101,19 @@ let usuario = fuente.modo === 'demo' ? 'demo' : null;
 // mutex casero: temporizador + botón + post-decisión + webhook no lanzan dos syncs a la vez
 let syncando = null;
 const syncSegura = () => { if (!syncando) syncando = sync().finally(() => { syncando = null; }); return syncando; };
+// mutex casero de la recogida de comentarios (la llaman la sync y el webhook)
+let recogiendo = null;
+const recogerSeguro = () => { if (!recogiendo) recogiendo = recogerComentarios().finally(() => { recogiendo = null; }); return recogiendo; };
+// los comentarios se recogen con su propia cadencia: la sync corre cada N minutos y recorrer
+// /tasks/:gid/stories de todas las tareas vivas es lo más caro que hay aquí, no debe correr
+// con cada sync (se llamaba desde sync() y duplicaba el trabajo).
+const intervaloCom = Math.max(1, Number(CFG.minutosSyncCom) || 30) * 60e3;
+let ultimoCom = 0;
+async function recogerComentariosSiToca() {
+  if (Date.now() - ultimoCom < intervaloCom) return 0;
+  ultimoCom = Date.now();
+  return recogerSeguro().catch(() => 0);
+}
 // gids creados optimistamente hace <3 min: la sync en vuelo (snapshot anterior) no debe borrarlos
 const recienCreados = new Map();
 // Asana a veces crea la tarea y responde 5xx/timing-out: antes de fallar al usuario, comprobamos si la creó.
@@ -227,6 +244,9 @@ async function sync() {
       }
     } catch {}
   }
+  // comentarios reales: /notifications no existe con este token, así que se recogen de
+  // /tasks/:gid/stories (verificado que funciona). Cadencia propia: no en cada sync.
+  await recogerComentariosSiToca();
   setMeta('synced_at', new Date().toISOString());
   setMeta('modo', fuente.modo);
   setMeta('last_sync_error', '');
@@ -251,6 +271,50 @@ async function sync() {
   } catch (e) {
     setMeta('last_sync_error', String(e?.message || e).slice(0, 300));
     throw e;
+  }
+}
+
+// ---------- recogida de comentarios reales (la bandeja de avisos los necesita) ----------
+// La API pública de Asana NO expone /notifications con este token (verificado el 12-dic:
+// «No matching route for request»). Lo que sí funciona es /tasks/:gid/stories?type=comment.
+// Así que se recorre los proyectos y se copia al espejo lo posterior a la última pasada
+// (el «hasta cuándo» vive en meta.com_corte). Solo se copia lo posterior: la primera pasada
+// marca el corte SIN volcar todo el historial (nada de avalancha de «sin leer» al desplegar).
+const COM_MAX_POR_PROY = 40; // techo de llamadas a Asana por sync: los proyectos se cogen por fecha
+async function recogerComentarios() {
+  if (!fuente.stories) return 0;
+  try {
+    const proyectos = await fuente.projects();
+    const corte = getMeta('com_corte');
+    // primera pasada: el corte se pone AHORA, no en 1970 — la bandeja arranca con lo que
+    // llegue después del despliegue, sin avalancha de comentarios viejos
+    if (!corte) { setMeta('com_corte', new Date().toISOString()); return 0; }
+    let nuevos = 0;
+    for (const p of proyectos.slice(0, COM_MAX_POR_PROY)) {
+      const ts = await fuente.tasks(p.gid);
+      const vivas = ts.filter((t) => !t.completed).slice(0, 60);
+      for (const t of vivas) {
+        const sts = await fuente.stories(t.gid).catch(() => []);
+        for (const s of sts || []) {
+          if (!s || !s.gid || String(s.gid).startsWith('story-')) continue; // los del fixture demo no son gids reales
+          if (!s.created_at || s.created_at <= corte) continue;
+          const r = db.prepare('INSERT OR IGNORE INTO comentarios (gid, task_gid, texto, quien, cuando, espejo) VALUES (?,?,?,?,?,0)').run(String(s.gid), t.gid, String(s.text || '').slice(0, 2000), s.created_by?.name || 'Alguien', s.created_at);
+          if (r.changes) nuevos++;
+        }
+      }
+    }
+    // el corte avanza hasta el último comentario VISTO (sea nuevo o viejo): si no, una sync
+    // fallida a mitad re-copiaría los mismos comentarios una y otra vez
+    const max = db.prepare('SELECT MAX(cuando) m FROM comentarios').get()?.m;
+    if (max && max > corte) setMeta('com_corte', max);
+    if (nuevos) {
+      console.log(`[matriz] ${nuevos} comentarios nuevos de Asana en la bandeja`);
+      await notificar('Nuevos comentarios en tus tareas', `Hay ${nuevos} comentarios nuevos en el Enfoque.`, '/', 'com-' + Date.now(), null);
+    }
+    return nuevos;
+  } catch (e) {
+    console.error('[matriz] recogerComentarios:', String(e?.message || e).slice(0, 160));
+    return 0;
   }
 }
 
@@ -989,19 +1053,23 @@ const server = await import('node:http').then(({ createServer }) => createServer
       // el token de Asana es de Cristian: si comenta otro, su nombre va en el texto para no perder la autoría
       const textoAsana = q && !q.admin ? `${q.nombre}: ${t}` : t;
       await fuente.addStory(m[1], textoAsana);
-      // espejo local: la bandeja de avisos lee de aquí (la API pública de Asana no expone /notifications con este token)
+      // espejo local: la bandeja de avisos lee de aquí. `espejo=1` para que la recogida de
+      // Asana no vuelva a copiar este comentario (llega con otro gid en /stories)
       try {
         const sgid = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        db.prepare('INSERT INTO comentarios (gid, task_gid, texto, quien, cuando) VALUES (?,?,?,?,?)')
+        db.prepare('INSERT OR IGNORE INTO comentarios (gid, task_gid, texto, quien, cuando, espejo) VALUES (?,?,?,?,?,1)')
           .run(sgid, m[1], textoAsana, q?.nombre || 'Alguien', new Date().toISOString());
       } catch {}
       return send(res, 200, { ok: true });
     }
-    // notificaciones reales de Asana (task_stories / activity del token): comentarios y menciones
+    // notificaciones de Asana. La ruta /notifications NO existe con este token (verificado
+    // 12-dic: «No matching route for request»), así que se usa solo si la fuente la tiene
+    // (fixtures/demo). En real, la bandeja se alimenta de /api/comentarios/recientes, que
+    // lee los comentarios copiados de /tasks/:gid/stories durante la sync.
     if (p === '/api/notificaciones' && req.method === 'GET') {
+      const vistas = new Set(db.prepare('SELECT gid FROM notifs_vistas').all().map((x) => x.gid));
       if (!fuente.notifications) return send(res, 200, { notificaciones: [] });
       const sts = await fuente.notifications().catch(() => []);
-      const vistas = new Set(db.prepare('SELECT gid FROM notifs_vistas').all().map((x) => x.gid));
       return send(res, 200, {
         notificaciones: (sts || []).map((s) => ({
           gid: s.gid,
@@ -1027,15 +1095,19 @@ const server = await import('node:http').then(({ createServer }) => createServer
       if (fuente.marcarNotifLeida) for (const g of arr) fuente.marcarNotifLeida(g).catch(() => {});
       return send(res, 200, { ok: true });
     }
-    // comentarios recientes del espejo local, como avisos (la API pública no trae /notifications con este token)
+    // comentarios recientes como avisos. La fuente son los comentarios copiados de Asana
+    // (/tasks/:gid/stories, verificado) más los que se escribieron en la app. «Leída» = el
+    // gid está en notifs_vistas (se marca al abrir la ficha): antes esto devolvía siempre
+    // leida:false y el badge volvía a contar los mismos comentarios para siempre.
     if (p === '/api/comentarios/recientes' && req.method === 'GET') {
       const u = usuarioActual(req) || ADMIN;
+      const vistas = new Set(db.prepare('SELECT gid FROM notifs_vistas').all().map((x) => x.gid));
       const filas = db.prepare(`SELECT c.gid, c.task_gid, c.texto, c.quien, c.cuando, t.nombre, t.asignado
         FROM comentarios c LEFT JOIN tareas t ON t.gid = c.task_gid
         WHERE t.gid IS NOT NULL ORDER BY c.cuando DESC LIMIT 40`).all().filter((r) => visible(u, r));
       return send(res, 200, {
         notificaciones: filas.map((r) => ({
-          gid: r.gid, leida: false, cuando: r.cuando, quien: r.quien, texto: r.texto,
+          gid: r.gid, leida: vistas.has(String(r.gid)), cuando: r.cuando, quien: r.quien, texto: r.texto,
           tarea: r.nombre || null, tarea_gid: r.task_gid,
         })),
       });
