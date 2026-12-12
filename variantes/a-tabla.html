@@ -555,6 +555,7 @@
   <button class="bt" onclick="selFecha(0)" title="Poner fecha de hoy a todas">Hoy</button>
   <button class="bt" onclick="selFecha(1)" title="Mañana">Mañana</button>
   <button class="bt" onclick="selFecha(7)" title="+1 semana">+1 sem</button>
+  <button class="bt" onclick="selMasDia()" title="+1 día a cada una (sobre su propia fecha)">+1d</button>
   <button class="bt" onclick="selFecha('')" title="Quitar la fecha">Sin fecha</button>
   <span class="sel-est">Estado <select id="selbar-est" onchange="selEstado(this)" title="Cambiar el estado de todas las seleccionadas"></select></span>
   <button class="bt" onclick="limpiarSel()" title="Quitar la selección (Esc)">✕</button>
@@ -1016,6 +1017,25 @@ async function selFecha(dias) {
   limpiarSel();
   if (fails.length) toast(`${ok} con fecha ${v || 'quitada'} · ${fails.length} no se pudo`);
   else toast(ok + ' con fecha ' + (v || 'quitada'));
+  await cargar();
+}
+// +1d a toda la selección: a cada tarea se le suma un día sobre su propia fecha (las que no
+// tienen, mañana), como el botón +1d de la fila
+async function selMasDia() {
+  let ok = 0; const fails = [];
+  for (const gid of SEL) {
+    const t = B.tareas.find((x) => x.gid === gid);
+    let nuevo;
+    if (t && t.due) {
+      const base = new Date(t.due + 'T12:00');
+      base.setDate(base.getDate() + 1);
+      nuevo = base.toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
+    } else nuevo = diaISO(1);
+    try { await api(`/api/tarea/${gid}/fecha`, { method: 'POST', body: JSON.stringify({ due: nuevo }) }); ok++; } catch { fails.push(gid); }
+  }
+  limpiarSel();
+  if (fails.length) toast(`${ok} con +1 día · ${fails.length} no se pudo`);
+  else toast(ok + ' con +1 día');
   await cargar();
 }
 function fila(t, { mat = -1 } = {}) {
@@ -1885,7 +1905,7 @@ async function addSub() {
   const i = $('#st-nombre'); if (!i.value.trim()) return;
   try { await api(`/api/tarea/${FICHA}/subtarea`, { method: 'POST', body: JSON.stringify({ nombre: i.value }) }); i.value = ''; await pintarFicha(); } catch (e) { toast('Error: ' + e.message); }
 }
-// atajos de teclado: / buscar · j/k mover · Enter ficha · s sincronizar · n campo de alta · m modal · t tablero · Esc cerrar
+// atajos de teclado: / buscar · j/k mover · Enter ficha · s sincronizar · n campo de alta · m modal · t tablero · Esc cerrar · x hecha · +1d fecha
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#qadd')?.style.display !== 'none') { cerrarQadd(); return; }
   if (e.key === 'Escape' && $('#fmenu')?.classList.contains('on')) { cerrarFechaQ(); return; }
@@ -1918,6 +1938,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'j' || e.key === 'k') { e.preventDefault(); moverSel(e.key === 'j' ? 1 : -1); return; }
   if (e.key === 'Enter') { const s = $('.fila.sel, .kcard.sel'); if (s) abrirFicha(s.dataset.gid); }
   if (e.key === 'x' && SEL.size) { e.preventDefault(); selHechas(); } // la casilla de la selección, con teclado
+  if (e.key === '+' && SEL.size) { e.preventDefault(); selMasDia(); } // +1d a la selección, con teclado
 });
 function moverSel(d) {
   const filas = [...document.querySelectorAll('.tabla .fila, .tabla .kcard')].filter((f) => f.dataset.gid);
@@ -2154,7 +2175,7 @@ function pedirConfirmacion(titulo, detalle) {
   });
 }
 function abrirAtajos() {
-  const ATAJOS = [['/', 'Buscar'], ['j / k', 'Bajar / subir por la lista y el tablero'], ['Enter', 'Abrir ficha de la fila o tarjeta marcada'], ['x', 'Marcar la selección como hecha'], ['s', 'Sincronizar con Asana'], ['n / N', 'Ir al campo de alta: escribe la tarea y pulsa Enter'], ['m', 'Nueva tarea completa: título, proyecto, sección y fecha'], ['a', 'Abrir avisos'], ['t', 'Alternar lista / tablero'], ['Shift+clic', 'Selecciona en bloque desde la última marcada'], ['Ctrl/⌘ + Enter', 'Enviar comentario'], ['Esc', 'Cerrar ficha, modal o menú']];
+  const ATAJOS = [['/', 'Buscar'], ['j / k', 'Bajar / subir por la lista y el tablero'], ['Enter', 'Abrir ficha de la fila o tarjeta marcada'], ['x', 'Marcar la selección como hecha'], ['+', 'Sumar +1 día a la selección'], ['s', 'Sincronizar con Asana'], ['n / N', 'Ir al campo de alta: escribe la tarea y pulsa Enter'], ['m', 'Nueva tarea completa: título, proyecto, sección y fecha'], ['a', 'Abrir avisos'], ['t', 'Alternar lista / tablero'], ['Shift+clic', 'Selecciona en bloque desde la última marcada'], ['Ctrl/⌘ + Enter', 'Enviar comentario'], ['Esc', 'Cerrar ficha, modal o menú']];
   $('#atajos').innerHTML = `
     <div class="cfg-cab"><h2>Atajos de teclado</h2><button class="ic" onclick="cerrarAtajos()" title="Cerrar">✕</button></div>
     <div class="cfg-sec">${ATAJOS.map(([k, v]) => `<div class="cfg-fila"><div class="desc">${v}</div><span class="kcap">${k}</span></div>`).join('')}</div>`;

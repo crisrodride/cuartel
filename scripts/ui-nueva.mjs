@@ -523,6 +523,20 @@ try {
       const selN = await page.evaluate(() => document.querySelectorAll('#tabla .fila.decide.sel').length);
       ok('Decide lista: shift+clic selecciona en bloque', selN === 2, 'sel=' + selN);
       ok('Selección: la barra muestra el estado común', await page.isVisible('#selbar') && (await page.textContent('#selbar-est')).includes('—'));
+      // +1d en lote (primero, con la selección intacta): suma un día sobre la fecha de cada seleccionada
+      const antesSel = await page.evaluate((gg) => gg.map((g) => B.tareas.find((t) => t.gid === g)?.due || null), gids.slice(0, 2));
+      await page.click('#selbar button:has-text("+1d")');
+      await page.waitForTimeout(1800);
+      const masSel = await page.evaluate(([gg, an]) => {
+        const esp = (dd) => { if (!dd) return new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }); const b = new Date(dd + 'T12:00'); b.setDate(b.getDate() + 1); return b.toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }); };
+        return gg.every((g, i) => { const t = B.tareas.find((x) => x.gid === g); return t && t.due === esp(an[i]); });
+      }, [gids.slice(0, 2), antesSel]);
+      ok('Selección: +1d suma un día a cada seleccionada', masSel);
+      // re-seleccionar y cambiar el estado a «En proceso»
+      await page.click(`#tabla .fila.decide[data-gid="${gids[0]}"]`);
+      await page.waitForTimeout(150);
+      await page.click(`#tabla .fila.decide[data-gid="${gids[1]}"]`, { modifiers: ['Shift'] });
+      await page.waitForTimeout(250);
       await page.selectOption('#selbar-est', 'En proceso');
       await page.waitForTimeout(1500);
       const estOk = await page.evaluate(() => B.tareas.filter((t) => t.estado === 'En proceso').length >= 1);
