@@ -1381,7 +1381,18 @@ async function deshecha(gid) {
 }
 // ---- ficha de detalle ----
 let FICHA = null; let FICHA_T = null; let RESP = []; let DEPS = [];
+let FOC_ABRIR_FICHA = null; // la fila o tarjeta desde la que se abrió: al cerrar se devuelve el foco ahí
 async function abrirFicha(gid) {
+  // si venimos de una ficha abierta (clic en una dependencia), el salto es ficha → ficha: la
+  // fila de origen se queda donde estaba y el foco se devuelve ahí solo al cerrar del todo
+  if (!FICHA) {
+    const fila = document.querySelector('.fila.sel, .kcard.sel');
+    if (fila && fila.dataset.gid === gid) FOC_ABRIR_FICHA = fila;
+    else {
+      const act = document.activeElement;
+      if (act && act.dataset && act.dataset.gid && (act.closest('.fila') || act.closest('.kcard'))) FOC_ABRIR_FICHA = act.closest('.fila') || act.closest('.kcard');
+    }
+  }
   FICHA = gid; $('#fondo-ficha').classList.add('on'); $('#ficha').classList.add('on');
   // la URL refleja la ficha abierta: recargar o compartir no te devuelve a la lista.
   // pushState no dispara hashchange, así que no se reentra en el listener.
@@ -1401,6 +1412,11 @@ async function abrirFicha(gid) {
 }
 function cerrarFicha(desdeBack = false) {
   FICHA = null; $('#fondo-ficha').classList.remove('on'); $('#ficha').classList.remove('on'); sueltaFoco($('#ficha'));
+  // el foco vuelve a la fila de la que se abrió la ficha (o al body si la fila ya no está):
+  // cerrar con Esc te deja donde estabas, no en un panel invisible. tabIndex=-1: una fila
+  // normal no es enfocable y sin esto el focus() se lo come el body
+  if (FOC_ABRIR_FICHA && document.contains(FOC_ABRIR_FICHA)) { FOC_ABRIR_FICHA.tabIndex = -1; FOC_ABRIR_FICHA.focus(); }
+  FOC_ABRIR_FICHA = null;
   // si el hash apunta a una ficha y no venimos del botón atrás, se quita de la URL;
   // si venimos del atrás, se deja el hash para no crear una entrada de historial nueva
   if (!desdeBack && location.hash.startsWith('#tarea/')) history.replaceState(null, '', location.pathname + location.search);
@@ -1759,7 +1775,7 @@ document.addEventListener('keydown', (e) => {
   // Escape sale del campo en que se estaba; el resto de atajos no disparan desde un campo de
   // texto (no se crea una tarea por teclear «n» en el buscador)
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
-    if (e.key === 'Escape') { el.blur(); }
+    if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); el.blur(); }
     return;
   }
   if (FICHA || e.metaKey || e.ctrlKey || e.altKey) return;
